@@ -115,12 +115,15 @@ template<class T>T* nativeObject(uint32_t address){
     auto native=dynamic_cast<T*>(entry->native);if(!native)throw std::runtime_error("D3D9 resource interface mismatch");return native;
 }
 uint32_t wrapTexture(IDirect3DBaseTexture9* texture){if(!texture)return 0;switch(texture->GetType()){case D3DRTYPE_TEXTURE:return wrap(texture,Kind::Texture);case D3DRTYPE_CUBETEXTURE:return wrap(texture,Kind::Cube);case D3DRTYPE_VOLUMETEXTURE:return wrap(texture,Kind::VolumeTexture);default:throw std::runtime_error("Unknown D3D9 base texture type");}}
+void freeTexStagingForObject(uint32_t address);
+void clearTexStaging();
 void retireGuestObject(uint32_t address){
     if(address==fastDevAddr)clearObjCache();
     auto found=objects.find(address);if(found==objects.end())return;
     uint8_t* op=static_cast<uint8_t*>(guestBase)+address;
     uint32_t table,zero=0;std::memcpy(&table,op,4);std::memcpy(op+4,&zero,4);
     auto shadow=bufferShadows.find(address);if(shadow!=bufferShadows.end()){freeGuest(shadow->second.guest);bufferShadows.erase(shadow);}
+    freeTexStagingForObject(address);
     freeGuest(table);freeGuest(address);addresses.erase(found->second.native);objects.erase(found);
 }
 void attachTextureSurface(uint32_t texture,uint32_t surface){
@@ -241,7 +244,8 @@ void configureD3D9Bridge(void* base,uint32_t (*allocator)(uint32_t),void (*deall
 #endif
 }
 void shutdownD3D9Bridge(){
-    for(auto& lock:resourceLocks)freeGuest(lock.second.guest);resourceLocks.clear();
+    for(auto& lock:resourceLocks)if(!lock.second.shadow&&!lock.second.persistent)freeGuest(lock.second.guest);resourceLocks.clear();
+    clearTexStaging();
     for(uint32_t kind=15;kind;--kind)for(auto it=objects.begin();it!=objects.end();){
         if(static_cast<uint32_t>(it->second.kind)!=kind){++it;continue;}
         auto object=it->second;for(uint32_t n=0;n<object.references;++n)object.native->Release();

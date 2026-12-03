@@ -75,10 +75,12 @@ static void *boot(void *arg) {
 }
 
 static void rumble_init(JNIEnv *env, jclass c);
+extern void acLoadCustomVulkanDriver(const char *tempDir);
 JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeStart(JNIEnv *env, jclass c, jstring exe, jstring game, jstring user, jstring temp) {
     (void)c;
     jstring s[4] = { exe, game, user, temp };
     for (int i = 0; i < 4; i++) { const char *u = (*env)->GetStringUTFChars(env, s[i], NULL); snprintf(g_paths[i], 1024, "%s", u); (*env)->ReleaseStringUTFChars(env, s[i], u); }
+    acLoadCustomVulkanDriver(g_paths[3]);
     /* DXVK writes its log and pipeline state cache next to the user data
      * (the process working directory is not writable on Android). */
     setenv("DXVK_LOG_PATH", g_paths[2], 1);

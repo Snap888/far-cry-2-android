@@ -1,4 +1,17 @@
-struct ResourceLock {void* native;uint32_t guest,size,pitch,rowBytes,rows,flags;CompressedView compressed{};RECT rectangle{};uint32_t nativePitch{};uint32_t slicePitch{},depth{1};bool buffer{false},shadow{false};uint32_t bufferOffset{0};};
+struct ResourceLock {void* native;uint32_t guest,size,pitch,rowBytes,rows,flags;CompressedView compressed{};RECT rectangle{};uint32_t nativePitch{};uint32_t slicePitch{},depth{1};bool buffer{false},shadow{false},persistent{false};uint32_t bufferOffset{0};};
+struct TexStaging {uint32_t guest=0,size=0;};
+std::unordered_map<uint64_t,TexStaging> texStaging;
+void freeTexStagingForObject(uint32_t address){
+    uint64_t prefix=uint64_t(address)<<32;
+    for(auto it=texStaging.begin();it!=texStaging.end();){
+        if((it->first&0xffffffff00000000ull)==prefix){freeGuest(it->second.guest);it=texStaging.erase(it);}
+        else ++it;
+    }
+}
+void clearTexStaging(){
+    for(auto& kv:texStaging)if(kv.second.guest)freeGuest(kv.second.guest);
+    texStaging.clear();
+}
 std::map<uint64_t,ResourceLock> resourceLocks;
 uint64_t lockKey(uint32_t object,uint32_t subresource){return (uint64_t(object)<<32)|subresource;}
 uint32_t rowBytes(D3DFORMAT format,uint32_t width){
@@ -40,6 +53,17 @@ HRESULT lockPixels(uint32_t address,uint32_t subresource,const D3DSURFACE_DESC& 
     uint32_t rows=blockCompressed(desc.Format)?(height+3)/4:height,bytes=rowBytes(desc.Format,width);
     if(native.Pitch<=0||static_cast<uint32_t>(native.Pitch)<bytes||!rows)throw std::runtime_error("Invalid D3D9 lock pitch");
     uint64_t size=uint64_t(native.Pitch)*rows;if(size>0x7fffffff)throw std::runtime_error("D3D9 lock allocation too large");
+    bool fullRect=!rect||(rect->left==0&&rect->top==0&&rect->right==static_cast<LONG>(desc.Width)&&rect->bottom==static_cast<LONG>(desc.Height));
+    bool usePersistent=fullRect&&!blockCompressed(desc.Format)&&size<=(4u<<20)&&((desc.Usage&D3DUSAGE_DYNAMIC)||desc.Format==D3DFMT_L8||desc.Format==D3DFMT_A8);
+    if(usePersistent){
+        uint64_t k=lockKey(address,subresource);auto& st=texStaging[k];
+        bool fresh=(!st.guest||st.size<size);
+        if(fresh){if(st.guest)freeGuest(st.guest);st.guest=allocateGuest(uint32_t(size));st.size=uint32_t(size);}
+        if(fresh&&!(flags&D3DLOCK_DISCARD))for(uint32_t row=0;row<rows;++row)std::memcpy(static_cast<uint8_t*>(pointer(st.guest))+row*native.Pitch,static_cast<const uint8_t*>(native.pBits)+row*native.Pitch,bytes);
+        ResourceLock rl{native.pBits,st.guest,static_cast<uint32_t>(size),static_cast<uint32_t>(native.Pitch),bytes,rows,flags};rl.persistent=true;
+        resourceLocks.emplace(k,rl);
+        write(output,native.Pitch);write(output+4,st.guest);return D3D_OK;
+    }
     uint32_t temporary=allocateGuest(size);
     if(!(flags&D3DLOCK_DISCARD))for(uint32_t row=0;row<rows;++row)std::memcpy(static_cast<uint8_t*>(pointer(temporary))+row*native.Pitch,static_cast<const uint8_t*>(native.pBits)+row*native.Pitch,bytes);
     resourceLocks.emplace(lockKey(address,subresource),ResourceLock{native.pBits,temporary,static_cast<uint32_t>(size),static_cast<uint32_t>(native.Pitch),bytes,rows,flags});
@@ -92,7 +116,7 @@ void copyLockBack(uint32_t address,uint32_t subresource){
     if(data.buffer)lockStats.ns+=lockClock()-t0;
 }
 
-void releaseLock(uint32_t address,uint32_t subresource){auto lock=resourceLocks.find(lockKey(address,subresource));if(lock!=resourceLocks.end()){if(!lock->second.shadow)freeGuest(lock->second.guest);resourceLocks.erase(lock);}}
+void releaseLock(uint32_t address,uint32_t subresource){auto lock=resourceLocks.find(lockKey(address,subresource));if(lock!=resourceLocks.end()){if(!lock->second.shadow&&!lock->second.persistent)freeGuest(lock->second.guest);resourceLocks.erase(lock);}}
 HRESULT lockTexture(uint32_t address,uint32_t level,uint32_t output,const RECT* rect,uint32_t flags){
     if(!output||resourceLocks.count(lockKey(address,level)))return D3DERR_INVALIDCALL;
     auto texture=nativeObject<IDirect3DTexture9>(address);D3DSURFACE_DESC desc{};HRESULT status=texture->GetLevelDesc(level,&desc);if(FAILED(status))return status;
