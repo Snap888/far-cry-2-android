@@ -249,4 +249,115 @@ replace("src/d3d9/d3d9_device.cpp", '''        m_activeHazardsDS |= 1 << sampler
           Logger::warn(str::format("D3D9: depth buffer sampled by s", samplerIdx, " (", d->Width, "x", d->Height, " fmt ", uint32_t(d->Format), ")"));
         }''')
 replace("src/d3d9/d3d9_device.cpp", '#include "d3d9_device.h"\n', '#include "d3d9_device.h"\n#include <unordered_set>\n')
+# Mobile Vulkan drivers (Adreno 730/740/750/830, Mali, PowerVR) omit optional
+# *_USCALED / *_SSCALED vertex buffer formats (UBYTE4, SHORT2, SHORT4). Far Cry 2's
+# Dunia engine uses UBYTE4 for terrain/mesh positions and SHORT2/SHORT4 for UVs/tangents,
+# so unsupported scaled formats drop all opaque terrain, vehicle, and character geometry.
+# Emulate unsupported scaled formats via mandatory UNORM/SNORM + a VS specialization
+# constant (VertexInputScaledMask = 11, 2 bits per input slot 0..15) that rescales
+# and rounds back to exact integer float values in the vertex shader.
+replace("src/d3d9/d3d9_spec_constants.h",
+        "    SamplerDepthMode  = 10,\n  };",
+        "    SamplerDepthMode      = 10,\n    VertexInputScaledMask = 11,\n  };")
+replace("src/dxso/dxso_compiler.h",
+        "    uint32_t functionId       = 0;\n",
+        "    uint32_t functionId       = 0;\n    uint32_t inputScaledSpec  = 0;\n")
+replace("src/dxso/dxso_compiler.cpp",
+        '    // Main function of the vertex shader\n    m_vs.functionId = m_module.allocateId();',
+        '    m_vs.inputScaledSpec = m_module.specConst32(m_module.defIntType(32, 0), 0);\n'
+        '    m_module.decorateSpecId(m_vs.inputScaledSpec, getSpecId(D3D9SpecConstantId::VertexInputScaledMask));\n'
+        '    m_module.setDebugName(m_vs.inputScaledSpec, "vs_input_scaled");\n\n'
+        '    // Main function of the vertex shader\n    m_vs.functionId = m_module.allocateId();')
+replace("src/dxso/dxso_compiler.cpp",
+        '      workingReg.id = m_module.opVectorShuffle(getVectorTypeId(workingReg.type),\n'
+        '        workingReg.id, indexVal.id, 4, indices.data());\n',
+        '      workingReg.id = m_module.opVectorShuffle(getVectorTypeId(workingReg.type),\n'
+        '        workingReg.id, indexVal.id, 4, indices.data());\n\n'
+        '      if (m_programInfo.type() == DxsoProgramType::VertexShader && slot < 16) {\n'
+        '        uint32_t u32Type  = m_module.defIntType(32, 0);\n'
+        '        uint32_t bType    = m_module.defBoolType();\n'
+        '        uint32_t vec4Type = getVectorTypeId(workingReg.type);\n'
+        '        uint32_t bvec4    = m_module.defVectorType(bType, 4);\n'
+        '        uint32_t code = m_module.opBitwiseAnd(u32Type,\n'
+        '          m_module.opShiftRightLogical(u32Type, m_vs.inputScaledSpec, m_module.constu32(slot * 2)),\n'
+        '          m_module.constu32(3u));\n'
+        '        auto splatBool = [&](uint32_t b) {\n'
+        '          std::array<uint32_t, 4> c = { b, b, b, b };\n'
+        '          return m_module.opCompositeConstruct(bvec4, 4, c.data());\n'
+        '        };\n'
+        '        uint32_t isUbyte4 = m_module.opIEqual(bType, code, m_module.constu32(1u));\n'
+        '        uint32_t isShort2 = m_module.opIEqual(bType, code, m_module.constu32(2u));\n'
+        '        uint32_t isShort4 = m_module.opIEqual(bType, code, m_module.constu32(3u));\n'
+        '        uint32_t isAny    = m_module.opINotEqual(bType, code, m_module.constu32(0u));\n'
+        '        uint32_t scale = m_module.constvec4f32(1.0f, 1.0f, 1.0f, 1.0f);\n'
+        '        scale = m_module.opSelect(vec4Type, splatBool(isUbyte4), m_module.constvec4f32(255.0f, 255.0f, 255.0f, 255.0f), scale);\n'
+        '        scale = m_module.opSelect(vec4Type, splatBool(isShort2), m_module.constvec4f32(32767.0f, 32767.0f, 1.0f, 1.0f), scale);\n'
+        '        scale = m_module.opSelect(vec4Type, splatBool(isShort4), m_module.constvec4f32(32767.0f, 32767.0f, 32767.0f, 32767.0f), scale);\n'
+        '        uint32_t scaled  = m_module.opFMul(vec4Type, workingReg.id, scale);\n'
+        '        uint32_t rounded = m_module.opRound(vec4Type, scaled);\n'
+        '        workingReg.id = m_module.opSelect(vec4Type, splatBool(isAny), rounded, workingReg.id);\n'
+        '      }\n')
+replace("src/d3d9/d3d9_device.cpp",
+        '      EmitCs([&cIaState = m_iaState] (DxvkContext* ctx) {\n'
+        '        cIaState.streamsUsed = 0;\n'
+        '        ctx->setInputLayout(0, nullptr, 0, nullptr);\n'
+        '      });',
+        '      EmitCs([&cIaState = m_iaState] (DxvkContext* ctx) {\n'
+        '        cIaState.streamsUsed = 0;\n'
+        '        ctx->setInputLayout(0, nullptr, 0, nullptr);\n'
+        '        ctx->setSpecConstant(VK_PIPELINE_BIND_POINT_GRAPHICS, D3D9SpecConstantId::VertexInputScaledMask, 0u);\n'
+        '      });')
+replace("src/d3d9/d3d9_device.cpp",
+        '      EmitCs([\n'
+        '        &cIaState         = m_iaState,\n'
+        '        cVertexDecl       = std::move(vertexDecl),\n'
+        '        cVertexShader     = std::move(vertexShader),\n'
+        '        cStreamsInstanced = m_instancedData,\n'
+        '        cStreamFreq       = streamFreq\n'
+        '      ] (DxvkContext* ctx) {\n'
+        '        cIaState.streamsInstanced = cStreamsInstanced;\n'
+        '        cIaState.streamsUsed      = 0;',
+        '      uint32_t unsupScaled = 0;\n'
+        '      {\n'
+        '        auto vkAdapter = m_adapter->GetDXVKAdapter();\n'
+        '        if (!(vkAdapter->formatProperties(VK_FORMAT_R8G8B8A8_USCALED).bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)) unsupScaled |= 1u;\n'
+        '        if (!(vkAdapter->formatProperties(VK_FORMAT_R16G16_SSCALED).bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)) unsupScaled |= 2u;\n'
+        '        if (!(vkAdapter->formatProperties(VK_FORMAT_R16G16B16A16_SSCALED).bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)) unsupScaled |= 4u;\n'
+        '      }\n\n'
+        '      EmitCs([\n'
+        '        &cIaState         = m_iaState,\n'
+        '        cVertexDecl       = std::move(vertexDecl),\n'
+        '        cVertexShader     = std::move(vertexShader),\n'
+        '        cStreamsInstanced = m_instancedData,\n'
+        '        cStreamFreq       = streamFreq,\n'
+        '        cUnsupScaled      = unsupScaled\n'
+        '      ] (DxvkContext* ctx) {\n'
+        '        cIaState.streamsInstanced = cStreamsInstanced;\n'
+        '        cIaState.streamsUsed      = 0;\n'
+        '        uint32_t scaledMask       = 0;')
+replace("src/d3d9/d3d9_device.cpp",
+        '              attrib.format  = DecodeDecltype(D3DDECLTYPE(element.Type));\n'
+        '              attrib.offset  = element.Offset;',
+        '              attrib.format  = DecodeDecltype(D3DDECLTYPE(element.Type));\n'
+        '              if (attrib.format == VK_FORMAT_R8G8B8A8_USCALED && (cUnsupScaled & 1u)) {\n'
+        '                attrib.format = VK_FORMAT_R8G8B8A8_UNORM;\n'
+        '                if (i < 16) scaledMask |= 1u << (i * 2);\n'
+        '              } else if (attrib.format == VK_FORMAT_R16G16_SSCALED && (cUnsupScaled & 2u)) {\n'
+        '                attrib.format = VK_FORMAT_R16G16_SNORM;\n'
+        '                if (i < 16) scaledMask |= 2u << (i * 2);\n'
+        '              } else if (attrib.format == VK_FORMAT_R16G16B16A16_SSCALED && (cUnsupScaled & 4u)) {\n'
+        '                attrib.format = VK_FORMAT_R16G16B16A16_SNORM;\n'
+        '                if (i < 16) scaledMask |= 3u << (i * 2);\n'
+        '              }\n'
+        '              attrib.offset  = element.Offset;')
+replace("src/d3d9/d3d9_device.cpp",
+        '        ctx->setInputLayout(\n'
+        '          attrCount, attrList.data(),\n'
+        '          bindCount, bindList.data());\n'
+        '      });',
+        '        ctx->setInputLayout(\n'
+        '          attrCount, attrList.data(),\n'
+        '          bindCount, bindList.data());\n'
+        '        ctx->setSpecConstant(VK_PIPELINE_BIND_POINT_GRAPHICS, D3D9SpecConstantId::VertexInputScaledMask, scaledMask);\n'
+        '      });')
 (args.output / "ANDROID_PREPARE_SHA256").write_text(hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\n", encoding="ascii")
