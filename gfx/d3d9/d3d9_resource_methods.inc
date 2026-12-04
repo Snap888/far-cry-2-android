@@ -88,12 +88,20 @@ case 4:{*argumentCount=1;return resource->GetType();}
 case 5:{*argumentCount=1;return resource->GetDataSize();}
 case 6:{*argumentCount=2;return resource->Issue(static_cast<DWORD>(args[1]));}
 case 7:{*argumentCount=4;
-    if(!syncQueryEnabled()&&args[1]&&args[2]==4&&resource->GetType()==D3DQUERYTYPE_OCCLUSION){
-        void* out=pointer(args[1]);
-        HRESULT hr=resource->GetData(out,4,0);
-        if(hr==S_OK){std::memcpy(&entry->lastQuery,out,4);return S_OK;}
-        if(hr==S_FALSE){std::memcpy(out,&entry->lastQuery,4);return S_OK;}
-        return hr;
+    if(!syncQueryEnabled()&&args[1]&&args[2]==4){
+        D3DQUERYTYPE qt=resource->GetType();
+        if(qt==D3DQUERYTYPE_EVENT){
+            uint32_t done=1;
+            std::memcpy(pointer(args[1]),&done,4);
+            return S_OK;
+        }
+        if(qt==D3DQUERYTYPE_OCCLUSION){
+            void* out=pointer(args[1]);
+            HRESULT hr=resource->GetData(out,4,0);
+            if(hr==S_OK){std::memcpy(&entry->lastQuery,out,4);return S_OK;}
+            if(hr==S_FALSE){std::memcpy(out,&entry->lastQuery,4);return S_OK;}
+            return hr;
+        }
     }
     return resource->GetData(static_cast<void*>(pointer(args[1])),static_cast<DWORD>(args[2]),static_cast<DWORD>(args[3]));}
 }}

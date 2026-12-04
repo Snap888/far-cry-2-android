@@ -10,8 +10,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-const CACHE_MAGIC: &[u8; 8] = b"ACJIT003";
-const CACHE_VERSION: u32 = 3;
+const CACHE_MAGIC: &[u8; 8] = b"ACJIT004";
+const CACHE_VERSION: u32 = 4;
 const RECORD_MAGIC: u32 = 0x5245_4331; // "REC1"
 
 pub const FLAG_EH_BODY: u32 = 1;
@@ -37,11 +37,11 @@ impl DiskCache {
         if fs::create_dir_all(&dir).is_err() {
             return (None, 0);
         }
-        // Remove superseded v1/v2 caches to reclaim storage on upgrade.
+        // Remove superseded v1/v2/v3 caches to reclaim storage on upgrade.
         if let Ok(entries) = fs::read_dir(&dir) {
             for ent in entries.flatten() {
                 if let Some(name) = ent.file_name().to_str() {
-                    if (name.starts_with("acjit-v1-") || name.starts_with("acjit-v2-")) && name.ends_with(".bin") {
+                    if (name.starts_with("acjit-v1-") || name.starts_with("acjit-v2-") || name.starts_with("acjit-v3-")) && name.ends_with(".bin") {
                         let _ = fs::remove_file(ent.path());
                     }
                 }

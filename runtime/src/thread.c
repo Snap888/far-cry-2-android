@@ -11,6 +11,12 @@
 #include <string.h>
 #include <unistd.h>
 #include <sched.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
+
+static volatile int32_t g_main_os_tid = 0;
+int32_t tm_main_os_tid(void) { return g_main_os_tid; }
 
 struct tm_thread {
     tm_object obj;            /* waitable: signaled on exit */
@@ -284,6 +290,9 @@ void ac_game_register(void);
 #include "ac_jit.h"
 #endif
 int tm_run(const char *exe_path) {
+#ifdef __linux__
+    g_main_os_tid = (int32_t)syscall(SYS_gettid);
+#endif
     if (tm_mem_init() != 0) return 90;
     tm_shims_register_all();
     if (tm_load_image(exe_path) != 0) return 91;

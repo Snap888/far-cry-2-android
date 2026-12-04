@@ -410,6 +410,27 @@ fn compute_live_flags(decoded: &DecodedFunction) -> (HashMap<u32, u32>, u32) {
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             return ALL_ARITH_FLAGS;
         }
+        // Variable shifts/rotates (count in CL) preserve all flags when (CL & 31) == 0,
+        // and BSF/BSR leave other arithmetic flags unchanged. Never kill flags across them.
+        if matches!(
+            m,
+            Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar
+            | Mnemonic::Rol | Mnemonic::Ror | Mnemonic::Rcl | Mnemonic::Rcr
+        ) {
+            let is_nz_imm = ins.op1_kind() == OpKind::Immediate8 && (ins.immediate8() & 0x1F) != 0;
+            if !is_nz_imm {
+                return 0;
+            }
+        }
+        if matches!(m, Mnemonic::Shld | Mnemonic::Shrd) {
+            let is_nz_imm = ins.op2_kind() == OpKind::Immediate8 && (ins.immediate8() & 0x1F) != 0;
+            if !is_nz_imm {
+                return 0;
+            }
+        }
+        if matches!(m, Mnemonic::Bsf | Mnemonic::Bsr) {
+            return RflagsBits::ZF;
+        }
         (ins.rflags_written() | ins.rflags_cleared() | ins.rflags_set() | ins.rflags_undefined()) & ALL_ARITH_FLAGS
     };
 
@@ -607,12 +628,12 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     fn flush_before_call(&mut self, flush_flags: bool) {
         for i in 0..8 {
-            if (self.usage.used_gprs & (1 << i)) != 0 {
+            if (self.usage.written_gprs & (1 << i)) != 0 {
                 let v = self.b.use_var(self.regs[i]);
                 self.b.ins().store(mf_trusted(), v, self.cpu, GPR_OFFSETS[i]);
             }
         }
-        self.flush_xmms_to_cpu(false);
+        self.flush_xmms_to_cpu(true);
         if self.usage.uses_x87 {
             let sp = self.b.use_var(self.fp_sp);
             self.b.ins().store(mf_trusted(), sp, self.cpu, OFF_FP_SP);

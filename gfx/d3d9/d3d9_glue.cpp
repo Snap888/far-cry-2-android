@@ -29,6 +29,7 @@
 extern "C" {
 #include "tmrt.h"
 int tm_machine_held(void);
+int32_t tm_main_os_tid(void);
 }
 static std::mutex g_d3d_bridge_mu;
 
@@ -84,10 +85,16 @@ static void adpf_report(uint64_t work_ns, int target_fps) {
         fn_report    = reinterpret_cast<report_fn>(dlsym(RTLD_DEFAULT, "APerformanceHint_reportActualWorkDuration"));
         if (get_mgr && create && fn_report) {
             if (auto* mgr = get_mgr()) {
-                int32_t tid = static_cast<int32_t>(syscall(SYS_gettid));
-                sess = create(mgr, &tid, 1, want);
+                int32_t tids[2];
+                size_t ntids = 0;
+                int32_t rtid = static_cast<int32_t>(syscall(SYS_gettid));
+                tids[ntids++] = rtid;
+                int32_t mtid = tm_main_os_tid();
+                if (mtid > 0 && mtid != rtid) tids[ntids++] = mtid;
+                sess = create(mgr, tids, ntids, want);
                 cur_target = want;
-                TM_INFO("ADPF performance hint session %s (tid %d, target %.2f ms)", sess ? "active" : "unavailable", tid, want / 1e6);
+                TM_INFO("ADPF performance hint session %s (%zu tids: %d/%d, target %.2f ms)",
+                        sess ? "active" : "unavailable", ntids, tids[0], ntids > 1 ? tids[1] : 0, want / 1e6);
             }
         }
     }

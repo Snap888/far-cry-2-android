@@ -22,7 +22,7 @@
     <string name="setting_line">"%1$s:  %2$s"</string>
     <string name="set_lang">"Lingua"</string>
     <string name="set_fps">"Fotogrammi al secondo"</string>
-    <string name="set_fps_vals">"30 fps (consigliato, come l\'originale)|60 fps (varia nella folla)"</string>
+    <string name="set_fps_vals">"60 fps (consigliato)|30 fps (risparmio energetico)"</string>
     <string name="set_touch">"Comandi touch"</string>
     <string name="set_touch_vals">"automatico (senza controller)|sempre|disattivati"</string>
     <string name="set_log">"Log all\'avvio"</string>

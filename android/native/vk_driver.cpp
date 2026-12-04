@@ -54,11 +54,13 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
         if (!mode || !*mode) mode = "auto";
         if (std::strcmp(mode, "system") == 0) {
             __android_log_print(ANDROID_LOG_INFO, "FC2Recomp", "Vulkan driver: system (selected)");
+            setenv("AC_VSYNC", "1", 0);
             return;
         }
         std::string bundled = hooks + "libvulkan_turnip.so";
         if (access(bundled.c_str(), R_OK) != 0) {
             __android_log_print(ANDROID_LOG_INFO, "FC2Recomp", "Vulkan driver: system (no bundled Turnip)");
+            setenv("AC_VSYNC", "1", 0);
             return;
         }
         if (std::strcmp(mode, "turnip") == 0) {
@@ -69,6 +71,7 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
             if (!isTurnipAutoGpu(model)) {
                 __android_log_print(ANDROID_LOG_INFO, "FC2Recomp",
                     "Vulkan driver: system (gpu_model='%s')", model.c_str());
+                setenv("AC_VSYNC", "1", 0);
                 return;
             }
             __android_log_print(ANDROID_LOG_INFO, "FC2Recomp",
@@ -87,6 +90,11 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
     if (h) {
         void* fn = dlsym(h, "vkGetInstanceProcAddr");
         if (fn) dxvkAndroidSetInstanceProcAddr(fn);
+        // Mesa Turnip presents cleanly via MAILBOX without the stock Qualcomm Adreno 830
+        // checkerboard bug, avoiding FIFO half-rate quantization (20/30 fps drops).
+        setenv("AC_VSYNC", "0", 0);
+    } else {
+        setenv("AC_VSYNC", "1", 0);
     }
 #else
     (void)tempDir;

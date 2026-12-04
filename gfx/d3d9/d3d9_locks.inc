@@ -76,6 +76,13 @@ void shadowWriteBack(BufferShadow& sh,const ResourceLock& l){
     const uint8_t* shadow=static_cast<const uint8_t*>(pointer(sh.guest));uint8_t* mirror=sh.mirror.data();
     uint8_t* native=static_cast<uint8_t*>(l.native)-l.bufferOffset;          // indexed by buffer offset
     const uint32_t begin=l.bufferOffset,end=l.bufferOffset+l.size;
+    // Fast path for DISCARD: sh.valid was just cleared, so the entire locked span must be copied
+    // to the newly-orphaned native buffer; skip redundant mirror copy and 64-byte chunk scan.
+    if(l.flags&D3DLOCK_DISCARD){
+        std::memcpy(native+begin,shadow+begin,l.size);
+        lockStats.bytesOut+=l.size;
+        return;
+    }
     uint32_t runStart=0;bool inRun=false;
     auto flush=[&](uint32_t a,uint32_t b){std::memcpy(native+a,shadow+a,b-a);std::memcpy(mirror+a,shadow+a,b-a);lockStats.bytesOut+=b-a;};
     for(uint32_t block=begin&~4095u;block<end;block+=4096){

@@ -1052,6 +1052,49 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         }
     }
 
+    fn emit_vec_fcmp(&mut self, imm: u8, a: Value, b: Value) -> Value {
+        match imm & 7 {
+            0 => self.b.ins().fcmp(FloatCC::Equal, a, b),
+            1 => self.b.ins().fcmp(FloatCC::LessThan, a, b),
+            2 => self.b.ins().fcmp(FloatCC::LessThanOrEqual, a, b),
+            3 => {
+                let oa = self.b.ins().fcmp(FloatCC::Equal, a, a);
+                let ob = self.b.ins().fcmp(FloatCC::Equal, b, b);
+                let ord = self.b.ins().band(oa, ob);
+                self.b.ins().bnot(ord)
+            }
+            4 => self.b.ins().fcmp(FloatCC::NotEqual, a, b),
+            5 => {
+                let lt = self.b.ins().fcmp(FloatCC::LessThan, a, b);
+                self.b.ins().bnot(lt)
+            }
+            6 => {
+                let le = self.b.ins().fcmp(FloatCC::LessThanOrEqual, a, b);
+                self.b.ins().bnot(le)
+            }
+            _ => {
+                let oa = self.b.ins().fcmp(FloatCC::Equal, a, a);
+                let ob = self.b.ins().fcmp(FloatCC::Equal, b, b);
+                self.b.ins().band(oa, ob)
+            }
+        }
+    }
+
+    fn emit_cvtps2dq(&mut self, s: Value, round_nearest: bool) -> Value {
+        let rv = if round_nearest { self.b.ins().nearest(s) } else { s };
+        let lo_s = self.b.ins().f32const(-2147483648.0);
+        let hi_s = self.b.ins().f32const(2147483648.0);
+        let lo = self.b.ins().splat(types::F32X4, lo_s);
+        let hi = self.b.ins().splat(types::F32X4, hi_s);
+        let ok_lo = self.b.ins().fcmp(FloatCC::GreaterThanOrEqual, rv, lo);
+        let ok_hi = self.b.ins().fcmp(FloatCC::LessThan, rv, hi);
+        let ok = self.b.ins().band(ok_lo, ok_hi);
+        let sat = self.b.ins().fcvt_to_sint_sat(types::I32X4, rv);
+        let ind_s = self.b.ins().iconst(types::I32, i32::MIN as i64);
+        let indef = self.b.ins().splat(types::I32X4, ind_s);
+        self.b.ins().bitselect(ok, sat, indef)
+    }
+
     fn try_lower_sse(&mut self, ins: &Instruction, m: Mnemonic) -> Result<bool, String> {
         match m {
             // ---------------- Scalar FP Moves ----------------
@@ -1713,7 +1756,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 let d = xmm_index(ins.op0_register()).unwrap();
                 let a = self.read_xmm_vec(d, types::F32X4);
                 let b = self.read_op_vec(ins, 1, types::F32X4);
-                let r = self.b.ins().fcmp(Self::sse_float_cc(ins.immediate8()), a, b);
+                let r = self.emit_vec_fcmp(ins.immediate8(), a, b);
                 self.write_xmm_vec(d, r);
                 return Ok(true);
             }
@@ -1721,7 +1764,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 let d = xmm_index(ins.op0_register()).unwrap();
                 let a = self.read_xmm_vec(d, types::F64X2);
                 let b = self.read_op_vec(ins, 1, types::F64X2);
-                let r = self.b.ins().fcmp(Self::sse_float_cc(ins.immediate8()), a, b);
+                let r = self.emit_vec_fcmp(ins.immediate8(), a, b);
                 self.write_xmm_vec(d, r);
                 return Ok(true);
             }
@@ -1801,15 +1844,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Mnemonic::Cvttps2dq => {
                 let d = xmm_index(ins.op0_register()).unwrap();
                 let s = self.read_op_vec(ins, 1, types::F32X4);
-                let r = self.b.ins().fcvt_to_sint_sat(types::I32X4, s);
+                let r = self.emit_cvtps2dq(s, false);
                 self.write_xmm_vec(d, r);
                 return Ok(true);
             }
             Mnemonic::Cvtps2dq => {
                 let d = xmm_index(ins.op0_register()).unwrap();
                 let s = self.read_op_vec(ins, 1, types::F32X4);
-                let n = self.b.ins().nearest(s);
-                let r = self.b.ins().fcvt_to_sint_sat(types::I32X4, n);
+                let r = self.emit_cvtps2dq(s, true);
                 self.write_xmm_vec(d, r);
                 return Ok(true);
             }

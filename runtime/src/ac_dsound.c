@@ -189,12 +189,30 @@ static void mix(float *out, uint32_t frames) {
         TM_INFO("DirectSound: %d buffers playing, mix peak %.3f (last 10 s)", active, peak);
         peak = 0;
     }
-    for (uint32_t i = 0; i < 2 * frames; i++) { float v = out[i]; out[i] = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; }
+    /* Soft limiter above 0.85: transparent below threshold, prevents harsh hard-clipping buzz
+     * when 20-40 DARE voices sum above 1.0 during intense firefights and driving sequences. */
+    for (uint32_t i = 0; i < 2 * frames; i++) {
+        float v = out[i];
+        float a = fabsf(v);
+        if (a > 0.85f) {
+            float lim = 0.85f + 0.15f * tanhf((a - 0.85f) / 0.15f);
+            out[i] = v < 0.0f ? -lim : lim;
+        }
+    }
     for (int i = 0; i < nev; i++) signal_event(events[i]);
     if (g_ds.wav) {
         int16_t s[960];
-        for (uint32_t i = 0; i < 2 * frames && i < 960; i++) s[i] = (int16_t)(out[i] * 32767.0f);
-        fwrite(s, 2, 2 * frames, g_ds.wav); g_ds.wav_bytes += 4 * frames;
+        uint32_t off = 0, total = 2 * frames;
+        pthread_mutex_lock(&g_ds.mu);
+        while (off < total) {
+            uint32_t n = total - off;
+            if (n > 960) n = 960;
+            for (uint32_t i = 0; i < n; i++) s[i] = (int16_t)(out[off + i] * 32767.0f);
+            fwrite(s, 2, n, g_ds.wav);
+            off += n;
+        }
+        g_ds.wav_bytes += 4 * frames;
+        pthread_mutex_unlock(&g_ds.mu);
     }
 }
 
@@ -234,7 +252,7 @@ static int open_output(void) {
     AAudioStreamBuilder_setSampleRate(bld, MIX_RATE);
     AAudioStreamBuilder_setPerformanceMode(bld, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setUsage(bld, AAUDIO_USAGE_GAME);
-    AAudioStreamBuilder_setContentType(bld, AAUDIO_CONTENT_TYPE_SONIFICATION);
+    AAudioStreamBuilder_setContentType(bld, AAUDIO_CONTENT_TYPE_MUSIC);
     AAudioStreamBuilder_setDataCallback(bld, aa_cb, NULL);
     AAudioStreamBuilder_setErrorCallback(bld, aa_err, NULL);
     int ok = AAudioStreamBuilder_openStream(bld, &st) == AAUDIO_OK;
@@ -271,10 +289,31 @@ static void *supervisor_main(void *arg) {
             if (now - warned > 10000000000ull) { warned = now; TM_WARN("DirectSound: no audio callback for %llu ms, mixing without output", (unsigned long long)(age / 1000000ull)); }
             mix(scratch, 480);
         }
+        /* flush WAV header periodically when AC_AUDIO_WAV is active */
+        if (g_ds.wav) {
+            static uint32_t last_flush_bytes;
+            uint32_t wb = g_ds.wav_bytes;
+            if (wb - last_flush_bytes >= 48000u * 4u) {
+                last_flush_bytes = wb;
+                pthread_mutex_lock(&g_ds.mu);
+                long p = ftell(g_ds.wav); uint32_t riff = 36 + g_ds.wav_bytes;
+                fseek(g_ds.wav, 4, SEEK_SET); fwrite(&riff, 4, 1, g_ds.wav);
+                fseek(g_ds.wav, 40, SEEK_SET); fwrite(&g_ds.wav_bytes, 4, 1, g_ds.wav);
+                fseek(g_ds.wav, p, SEEK_SET); fflush(g_ds.wav);
+                pthread_mutex_unlock(&g_ds.mu);
+            }
+        }
     }
     return NULL;
 }
 static int start_output(void) {
+    const char *w = getenv("AC_AUDIO_WAV");
+    if (w && *w && (g_ds.wav = fopen(w, "wb"))) {
+        static const uint8_t hdr[44] = { 'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,
+            0x80,0xBB,0,0, 0x00,0xEE,0x02,0, 4,0,16,0,'d','a','t','a',0,0,0,0 };
+        fwrite(hdr, 1, 44, g_ds.wav);
+        TM_INFO("DirectSound: recording AAudio mix to %s", w);
+    }
     g_aa_last_cb = now_ns();
     int ok = open_output();
     if (!ok) { TM_WARN("DirectSound: no AAudio output yet; mixing without output until one opens"); g_aa_restart = 1; }
@@ -488,7 +527,12 @@ static void b_Lock(void) {
     if (flags & DSBLOCK_ENTIREBUFFER) { off = 0; len = bytes; }
     if (off >= bytes || len > bytes || !len) RET(DSERR_INVALIDPARAM, 8);
     uint32_t first = len < bytes - off ? len : bytes - off, second = len - first;
-    if (ds_log()) { static int n; if (n++ < 40) TM_INFO("DirectSound: Lock %08X off %u len %u flags %X (play %u)", ARG(0), off, len, flags, (uint32_t)b->pos * b->block); }
+    if (ds_log()) {
+        static int n, nv;
+        int is_voice = (b->channels == 1 && !(b->flags & DSBCAPS_CTRL3D));
+        if (n++ < 40 || (is_voice && nv++ < 60))
+            TM_INFO("DirectSound: Lock %08X off %u len %u flags %X (play %u freq %u ch %u)", ARG(0), off, len, flags, (uint32_t)b->pos * b->block, b->frequency, b->channels);
+    }
     wr32(p1, b->data->va + off); wr32(n1, first);
     if (p2) wr32(p2, second ? b->data->va : 0);
     if (n2) wr32(n2, second);
@@ -532,6 +576,10 @@ static void b_SetFrequency(void) {
     ds_buffer *b = buf_of(ARG(0)); uint32_t f = ARG(1);
     if (!f) f = b->rate;
     if (f < 100 || f > 200000) RET(DSERR_INVALIDPARAM, 2);
+    if (ds_log() && f != b->frequency) {
+        static int nf;
+        if (nf++ < 80) TM_INFO("DirectSound: SetFrequency %08X %u -> %u (rate %u ch %u flags %08X)", ARG(0), b->frequency, f, b->rate, b->channels, b->flags);
+    }
     b->frequency = f; RET(DS_OK, 2);
 }
 static void b_Stop(void) { ds_buffer *b = buf_of(ARG(0)); pthread_mutex_lock(&g_ds.mu); b->playing = 0; pthread_mutex_unlock(&g_ds.mu); RET(DS_OK, 1); }
