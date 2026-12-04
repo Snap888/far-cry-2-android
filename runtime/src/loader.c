@@ -264,6 +264,53 @@ int tm_lookup_import_jit(uint32_t va, tm_shim_fn *out_shim, uint32_t *out_export
     return 0;
 }
 
+static int tm_shim_is_lockfree(const char *key) {
+    if (!key) return 0;
+    if (strncmp(key, "d3d9bridge.dll!", 15) == 0) return 1;
+    const char *bang = strchr(key, '!');
+    if (!bang) return 0;
+    const char *fn = bang + 1;
+    if (strncmp(key, "kernel32.dll!", 13) == 0) {
+        return !strcmp(fn, "EnterCriticalSection") || !strcmp(fn, "LeaveCriticalSection")
+            || !strcmp(fn, "TryEnterCriticalSection") || !strcmp(fn, "InitializeCriticalSection")
+            || !strcmp(fn, "InitializeCriticalSectionAndSpinCount") || !strcmp(fn, "InitializeCriticalSectionEx")
+            || !strcmp(fn, "DeleteCriticalSection") || !strcmp(fn, "SetCriticalSectionSpinCount")
+            || !strcmp(fn, "InterlockedIncrement") || !strcmp(fn, "InterlockedDecrement")
+            || !strcmp(fn, "InterlockedExchange") || !strcmp(fn, "InterlockedExchangeAdd")
+            || !strcmp(fn, "InterlockedCompareExchange")
+            || !strcmp(fn, "TlsGetValue") || !strcmp(fn, "TlsSetValue")
+            || !strcmp(fn, "FlsGetValue") || !strcmp(fn, "FlsSetValue")
+            || !strcmp(fn, "GetLastError") || !strcmp(fn, "SetLastError")
+            || !strcmp(fn, "GetCurrentThreadId") || !strcmp(fn, "GetCurrentProcessId")
+            || !strcmp(fn, "GetCurrentThread") || !strcmp(fn, "GetCurrentProcess")
+            || !strcmp(fn, "QueryPerformanceCounter") || !strcmp(fn, "QueryPerformanceFrequency")
+            || !strcmp(fn, "GetTickCount") || !strcmp(fn, "GetTickCount64")
+            || !strcmp(fn, "Sleep") || !strcmp(fn, "SleepEx") || !strcmp(fn, "SwitchToThread")
+            || !strcmp(fn, "HeapAlloc") || !strcmp(fn, "HeapFree")
+            || !strcmp(fn, "HeapReAlloc") || !strcmp(fn, "HeapSize");
+    }
+    if (strncmp(key, "winmm.dll!", 10) == 0) {
+        return !strcmp(fn, "timeGetTime");
+    }
+    if (strncmp(key, "msvcr80.dll!", 12) == 0 || strncmp(key, "msvcrt.dll!", 11) == 0) {
+        return !strcmp(fn, "memcpy") || !strcmp(fn, "memset") || !strcmp(fn, "memmove") || !strcmp(fn, "memcmp")
+            || !strcmp(fn, "strlen") || !strcmp(fn, "strcpy") || !strcmp(fn, "strncpy")
+            || !strcmp(fn, "strcmp") || !strcmp(fn, "strncmp") || !strcmp(fn, "_stricmp") || !strcmp(fn, "_strnicmp")
+            || !strcmp(fn, "strchr") || !strcmp(fn, "strrchr")
+            || !strcmp(fn, "malloc") || !strcmp(fn, "free") || !strcmp(fn, "calloc") || !strcmp(fn, "realloc")
+            || !strcmp(fn, "??2@YAPAXI@Z") || !strcmp(fn, "??3@YAXPAX@Z")
+            || !strcmp(fn, "??_U@YAPAXI@Z") || !strcmp(fn, "??_V@YAXPAX@Z")
+            || !strcmp(fn, "_ftol2") || !strcmp(fn, "_ftol2_sse")
+            || !strcmp(fn, "sin") || !strcmp(fn, "cos") || !strcmp(fn, "tan")
+            || !strcmp(fn, "asin") || !strcmp(fn, "acos") || !strcmp(fn, "atan") || !strcmp(fn, "atan2")
+            || !strcmp(fn, "sqrt") || !strcmp(fn, "pow") || !strcmp(fn, "exp") || !strcmp(fn, "log") || !strcmp(fn, "log10")
+            || !strcmp(fn, "floor") || !strcmp(fn, "ceil") || !strcmp(fn, "fmod") || !strcmp(fn, "fabs")
+            || !strcmp(fn, "abs") || !strcmp(fn, "labs")
+            || strncmp(fn, "_CI", 3) == 0 || strncmp(fn, "__libm_sse2_", 12) == 0;
+    }
+    return 0;
+}
+
 int tm_lookup_import_jit_cacheable(uint32_t va, tm_shim_fn *out_shim, uint32_t *out_export_va) {
     if (va >= TM_SHIM_BASE && va < TM_SHIM_BASE + g_nshims * TM_SHIM_STRIDE && (va - TM_SHIM_BASE) % TM_SHIM_STRIDE == 0) {
         shim_rec *r = &g_shims[(va - TM_SHIM_BASE) / TM_SHIM_STRIDE];
@@ -275,7 +322,7 @@ int tm_lookup_import_jit_cacheable(uint32_t va, tm_shim_fn *out_shim, uint32_t *
         if (r->fn) {
             *out_shim = r->fn;
             *out_export_va = 0;
-            return 1;
+            return tm_shim_is_lockfree(r->key) ? 3 : 1;
         }
     }
     return 0;

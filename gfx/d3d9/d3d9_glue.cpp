@@ -28,7 +28,9 @@
 #include "d3d9_bridge.h"
 extern "C" {
 #include "tmrt.h"
+int tm_machine_held(void);
 }
+static std::mutex g_d3d_bridge_mu;
 
 static constexpr uint32_t kMethodBase = 0x7e000000u;
 static constexpr uint32_t kKinds = 16, kMaxMethods = 119;
@@ -98,10 +100,11 @@ static void before_present() {
     ft_start = ft_now();
     std::unique_lock<std::mutex> lk(g_pause_mu);
     if (!g_paused) return;
-    TM_BLOCKING_BEGIN();
+    int held = tm_machine_held();
+    if (held) tm_machine_unlock();
     g_pause_cv.wait(lk, [] { return !g_paused; });
     lk.unlock();
-    TM_BLOCKING_END();
+    if (held) tm_machine_lock();
 }
 static void after_present() {
     g_presents.fetch_add(1, std::memory_order_relaxed);
@@ -139,7 +142,12 @@ static void after_present() {
     auto now = clk::now();
     next += period;
     if (next < now - period) next = now;          /* far behind: do not try to catch up */
-    if (next > now) { TM_BLOCKING_BEGIN(); std::this_thread::sleep_until(next); TM_BLOCKING_END(); }
+    if (next > now) {
+        int held = tm_machine_held();
+        if (held) tm_machine_unlock();
+        std::this_thread::sleep_until(next);
+        if (held) tm_machine_lock();
+    }
 }
 extern "C" uint32_t tm_gfx_present_count(void) { return g_presents.load(); }
 extern "C" void tm_gfx_set_max_fps(int fps) { g_max_fps = fps; }
@@ -247,6 +255,7 @@ static __attribute__((noinline, cold)) void call_bridge_slow(uint32_t kind, uint
     if (g_dump == 2) dump_before(kind, method, args);
     uint32_t count = 0, result = 0;
     try {
+        std::lock_guard<std::mutex> d3d_lk(g_d3d_bridge_mu);
         result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, args, &count);
     } catch (const std::exception& e) {
         tm_fatal("D3D9 %s method %u (this=%08X, caller %08X): %s", kKindNames[kind], method, args[0], g_cur_func, e.what());
@@ -312,7 +321,10 @@ __attribute__((visibility("hidden"))) void acD3D9CallBridge(uint32_t kind, uint3
     recomp_cpu_t* cpu = RECOMP_CPU_GLOBAL;
     const uint32_t* args = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(cpu->c_esp + 4u) + g_mem_base);
     uint32_t count = 0;
-    cpu->c_eax = dispatchGuestD3D9(kMethodBase + (kind << 12) + (method << 4), args, &count);
+    {
+        std::lock_guard<std::mutex> d3d_lk(g_d3d_bridge_mu);
+        cpu->c_eax = dispatchGuestD3D9(kMethodBase + (kind << 12) + (method << 4), args, &count);
+    }
     cpu->c_esp += 4u + (count << 2);
 }
 

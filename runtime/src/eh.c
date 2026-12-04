@@ -141,8 +141,11 @@ uint32_t tm_eh_fill_vas(uint32_t *out, uint32_t cap) {
     return n;
 }
 
+extern int tm_machine_held(void);
+
 void tm_eh_wrap_jit(uint32_t va, uint32_t expected_ret) {
     eh_anchor a;
+    int saved_holds = tm_machine_held();
     a.va = va; a.esp = g_esp; a.up = t_top; a.funcinfo = 0; a.cont = 0; a.frame = 0;
     t_top = &a;
     if (setjmp(a.jb) == 0) {
@@ -151,6 +154,7 @@ void tm_eh_wrap_jit(uint32_t va, uint32_t expected_ret) {
         return;
     }
     for (;;) {
+        if (!saved_holds && tm_machine_held()) tm_machine_unlock();
         g_ebp = a.frame;
         g_esp = rd32(a.frame - 0x10);
         t_top = &a;
@@ -159,6 +163,7 @@ void tm_eh_wrap_jit(uint32_t va, uint32_t expected_ret) {
             break;
         }
     }
+    if (!saved_holds && tm_machine_held()) tm_machine_unlock();
     t_top = a.up;
 }
 #endif

@@ -26,9 +26,10 @@ pub enum HelperId {
     Unimpl = 13,
     CodeTableSlots = 14,
     X87Recenter = 15,
+    LockRmw = 16,
 }
 
-pub const HELPER_COUNT: usize = 16;
+pub const HELPER_COUNT: usize = 17;
 
 pub fn helper_address(id: u16) -> Option<u64> {
     let ptr: usize = match id {
@@ -48,6 +49,7 @@ pub fn helper_address(id: u16) -> Option<u64> {
         13 => ac_jit_unimpl as *const () as usize,
         14 => crate::ac_jit_code_table_slots() as usize,
         15 => ac_jit_x87_recenter as *const () as usize,
+        16 => ac_jit_lock_rmw as *const () as usize,
         _ => return None,
     };
     Some(ptr as u64)
@@ -600,6 +602,79 @@ pub unsafe extern "C" fn ac_jit_lock_xadd(
     let fl = add_flags(old, addend, size);
     cpu.c_flag_k = (cpu.c_flag_k & !FLAG_ARITH) | fl;
     old
+}
+
+/// Atomic RMW for `XCHG [mem]` and `LOCK ADD/SUB/INC/DEC/AND/OR/XOR/BTS/BTR/BTC [mem]`.
+/// `op`: 0=Xchg, 1=Add, 2=Sub, 3=And, 4=Or, 5=Xor. Returns the previous value (zero-extended).
+#[no_mangle]
+pub unsafe extern "C" fn ac_jit_lock_rmw(mem_base: usize, va: u32, val: u32, size: u32, op: u32) -> u32 {
+    let ptr = g2h(mem_base, va);
+    match size {
+        1 => {
+            let a = &*(ptr as *const AtomicU8);
+            let v = val as u8;
+            match op {
+                0 => a.swap(v, Ordering::SeqCst) as u32,
+                1 => a.fetch_add(v, Ordering::SeqCst) as u32,
+                2 => a.fetch_sub(v, Ordering::SeqCst) as u32,
+                3 => a.fetch_and(v, Ordering::SeqCst) as u32,
+                4 => a.fetch_or(v, Ordering::SeqCst) as u32,
+                _ => a.fetch_xor(v, Ordering::SeqCst) as u32,
+            }
+        }
+        2 => {
+            if (ptr as usize & 1) == 0 {
+                let a = &*(ptr as *const AtomicU16);
+                let v = val as u16;
+                match op {
+                    0 => a.swap(v, Ordering::SeqCst) as u32,
+                    1 => a.fetch_add(v, Ordering::SeqCst) as u32,
+                    2 => a.fetch_sub(v, Ordering::SeqCst) as u32,
+                    3 => a.fetch_and(v, Ordering::SeqCst) as u32,
+                    4 => a.fetch_or(v, Ordering::SeqCst) as u32,
+                    _ => a.fetch_xor(v, Ordering::SeqCst) as u32,
+                }
+            } else {
+                let old = rd16(mem_base, va);
+                let v = val as u16;
+                let nv = match op {
+                    0 => v,
+                    1 => old.wrapping_add(v),
+                    2 => old.wrapping_sub(v),
+                    3 => old & v,
+                    4 => old | v,
+                    _ => old ^ v,
+                };
+                wr16(mem_base, va, nv);
+                old as u32
+            }
+        }
+        _ => {
+            if (ptr as usize & 3) == 0 {
+                let a = &*(ptr as *const AtomicU32);
+                match op {
+                    0 => a.swap(val, Ordering::SeqCst),
+                    1 => a.fetch_add(val, Ordering::SeqCst),
+                    2 => a.fetch_sub(val, Ordering::SeqCst),
+                    3 => a.fetch_and(val, Ordering::SeqCst),
+                    4 => a.fetch_or(val, Ordering::SeqCst),
+                    _ => a.fetch_xor(val, Ordering::SeqCst),
+                }
+            } else {
+                let old = rd32(mem_base, va);
+                let nv = match op {
+                    0 => val,
+                    1 => old.wrapping_add(val),
+                    2 => old.wrapping_sub(val),
+                    3 => old & val,
+                    4 => old | val,
+                    _ => old ^ val,
+                };
+                wr32(mem_base, va, nv);
+                old
+            }
+        }
+    }
 }
 
 /// Periodic yield hook on backward branches (matches `recomp_yield_hook` / `tm_machine_yield`).

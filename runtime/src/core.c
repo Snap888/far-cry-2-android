@@ -606,9 +606,18 @@ int tm_diag_on(void) {
 void tm_diag_add(int kind, uint64_t ns) { t_diag_ns[kind & 3] += ns; }
 uint64_t tm_diag_take(int kind) { uint64_t v = t_diag_ns[kind & 3]; t_diag_ns[kind & 3] = 0; return v; }
 
+int tm_parallel_jit_enabled(void);
+
 void tm_machine_lock(void) {
     if (!tm_cpu_bound()) tm_cpu_bind();           /* first guest activity of this host thread */
     if (t_holds) tm_fatal("machine lock re-entered");
+#ifdef AC_LAZY_JIT
+    if (tm_parallel_jit_enabled()) {
+        pthread_mutex_lock(&g_mach_mu);
+        t_holds = 1;
+        return;
+    }
+#endif
     pthread_mutex_lock(&g_mach_mu);
     if (!g_mach_held) g_mach_held = 1;
     else {
@@ -627,6 +636,12 @@ void tm_machine_lock(void) {
 void tm_machine_unlock(void) {
     if (!t_holds) tm_fatal("machine lock released without being held");
     t_holds = 0;
+#ifdef AC_LAZY_JIT
+    if (tm_parallel_jit_enabled()) {
+        pthread_mutex_unlock(&g_mach_mu);
+        return;
+    }
+#endif
     pthread_mutex_lock(&g_mach_mu);
     tm_waiter *w = g_mach_head;
     if (w) {                                      /* stays held: it now belongs to w */
@@ -636,6 +651,24 @@ void tm_machine_unlock(void) {
         pthread_cond_signal(&w->cv);
     } else g_mach_held = 0;
     pthread_mutex_unlock(&g_mach_mu);
+}
+
+int tm_machine_held(void) { return t_holds; }
+
+int tm_parallel_jit_enabled(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = getenv("TM_PARALLEL_JIT");
+        v = !(e && *e == '0');
+    }
+    return v;
+}
+
+void ac_jit_invoke_shim(tm_shim_fn fn) {
+    int held = t_holds;
+    if (!held) tm_machine_lock();
+    fn();
+    if (!held) tm_machine_unlock();
 }
 
 int tm_machine_yield(void) {
@@ -657,7 +690,7 @@ __attribute__((constructor)) static void tm_core_ctor(void) { recomp_yield_hook 
 /* ------------------------------------------------ host -> guest calls */
 #ifdef AC_LAZY_JIT
 int ac_jit_resolve_host_shim(uint32_t va, uintptr_t *out_shim, uint32_t *out_export_va) {
-    if (__builtin_expect(!t_holds || tm_log_level >= TM_LOG_TRACE, 0)) return 0;
+    if (__builtin_expect(tm_log_level >= TM_LOG_TRACE, 0)) return 0;
     if (__builtin_expect(g_override_count != 0, 0) &&
         (g_override_bloom[OVR_BIT(va) >> 6] >> (OVR_BIT(va) & 63) & 1)) {
         tm_shim_fn m = recomp_lookup_manual(va);
@@ -672,10 +705,10 @@ int ac_jit_resolve_host_shim(uint32_t va, uintptr_t *out_shim, uint32_t *out_exp
         tm_shim_fn fn = NULL;
         uint32_t exp_va = 0;
         int kind = tm_lookup_import_jit_cacheable(va, &fn, &exp_va);
-        if (kind == 1 && fn) {
+        if ((kind == 1 || kind == 3) && fn) {
             *out_shim = (uintptr_t)fn;
             *out_export_va = 0;
-            return 1;
+            return kind;
         } else if (kind == 2 && exp_va) {
             *out_shim = 0;
             *out_export_va = exp_va;

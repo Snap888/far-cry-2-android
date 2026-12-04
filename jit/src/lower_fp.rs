@@ -10,7 +10,7 @@ use crate::mmx::*;
 use crate::x87::*;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
 use cranelift_codegen::ir::types;
-use cranelift_codegen::ir::{InstBuilder, Value};
+use cranelift_codegen::ir::{ConstantData, InstBuilder, Value};
 use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
 #[inline]
@@ -789,7 +789,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     fn call_mmx_or_sse(&mut self, helper: HelperId, tag: u32, ea: Value, sync_gpr: Option<usize>, read_gpr: Option<usize>) {
-        if helper == HelperId::SseOp {
+        let touches_xmm = helper == HelperId::SseOp || (helper == HelperId::MmxOp && (tag & 0xFF) >= MMX_MOVDQ2Q);
+        if touches_xmm {
             self.flush_xmms_to_cpu(false);
         }
         if let Some(r) = read_gpr {
@@ -802,7 +803,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.b
             .ins()
             .call_indirect(self.sig_u32_u32, fptr, &[self.cpu, self.mem_base, t, ea]);
-        if helper == HelperId::SseOp {
+        if touches_xmm {
             self.reload_xmms_from_cpu();
         }
         if let Some(r) = sync_gpr {
@@ -1031,6 +1032,24 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let tag = pack_mmx(op, dst, src, src_is_mem, src_is_imm, imm);
         self.call_mmx_or_sse(HelperId::MmxOp, tag, ea, None, None);
         Ok(true)
+    }
+
+    fn emit_shuffle(&mut self, a: Value, b: Value, mask: [u8; 16]) -> Value {
+        let imm = self.b.func.dfg.immediates.push(ConstantData::from(&mask[..]));
+        self.b.ins().shuffle(a, b, imm)
+    }
+
+    fn sse_float_cc(imm: u8) -> FloatCC {
+        match imm & 7 {
+            0 => FloatCC::Equal,
+            1 => FloatCC::LessThan,
+            2 => FloatCC::LessThanOrEqual,
+            3 => FloatCC::Unordered,
+            4 => FloatCC::NotEqual,
+            5 => FloatCC::UnorderedOrGreaterThanOrEqual,
+            6 => FloatCC::UnorderedOrGreaterThan,
+            _ => FloatCC::Ordered,
+        }
     }
 
     fn try_lower_sse(&mut self, ins: &Instruction, m: Mnemonic) -> Result<bool, String> {
@@ -1481,6 +1500,436 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     self.b.ins().isub(a, b)
                 };
                 self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+
+            // ---------------- Packed Float Min/Max/Rcp/Rsqrt (NEON) ----------------
+            Mnemonic::Minps | Mnemonic::Maxps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::F32X4);
+                let b = self.read_op_vec(ins, 1, types::F32X4);
+                let cc = if m == Mnemonic::Minps { FloatCC::LessThan } else { FloatCC::GreaterThan };
+                let cmp = self.b.ins().fcmp(cc, a, b);
+                let r = self.b.ins().bitselect(cmp, a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Minpd | Mnemonic::Maxpd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::F64X2);
+                let b = self.read_op_vec(ins, 1, types::F64X2);
+                let cc = if m == Mnemonic::Minpd { FloatCC::LessThan } else { FloatCC::GreaterThan };
+                let cmp = self.b.ins().fcmp(cc, a, b);
+                let r = self.b.ins().bitselect(cmp, a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Rcpps | Mnemonic::Rsqrtps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let b = self.read_op_vec(ins, 1, types::F32X4);
+                let one = self.b.ins().f32const(1.0);
+                let ones = self.b.ins().splat(types::F32X4, one);
+                let den = if m == Mnemonic::Rsqrtps { self.b.ins().sqrt(b) } else { b };
+                let r = self.b.ins().fdiv(ones, den);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+
+            // ---------------- Shuffles & Unpacks (NEON zip/uzp/dup/ext/tbl) ----------------
+            Mnemonic::Shufps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let imm = ins.immediate8();
+                let l0 = ((imm & 3) * 4) as u8;
+                let l1 = (((imm >> 2) & 3) * 4) as u8;
+                let l2 = (16 + ((imm >> 4) & 3) * 4) as u8;
+                let l3 = (16 + ((imm >> 6) & 3) * 4) as u8;
+                let mask = [
+                    l0, l0 + 1, l0 + 2, l0 + 3,
+                    l1, l1 + 1, l1 + 2, l1 + 3,
+                    l2, l2 + 1, l2 + 2, l2 + 3,
+                    l3, l3 + 1, l3 + 2, l3 + 3,
+                ];
+                let r = self.emit_shuffle(a, b, mask);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Shufpd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let imm = ins.immediate8();
+                let l0 = ((imm & 1) * 8) as u8;
+                let l1 = (16 + ((imm >> 1) & 1) * 8) as u8;
+                let mask = [
+                    l0, l0 + 1, l0 + 2, l0 + 3, l0 + 4, l0 + 5, l0 + 6, l0 + 7,
+                    l1, l1 + 1, l1 + 2, l1 + 3, l1 + 4, l1 + 5, l1 + 6, l1 + 7,
+                ];
+                let r = self.emit_shuffle(a, b, mask);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Pshufd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let s = self.read_op_vec(ins, 1, types::I8X16);
+                let imm = ins.immediate8();
+                let l0 = ((imm & 3) * 4) as u8;
+                let l1 = (((imm >> 2) & 3) * 4) as u8;
+                let l2 = (((imm >> 4) & 3) * 4) as u8;
+                let l3 = (((imm >> 6) & 3) * 4) as u8;
+                let mask = [
+                    l0, l0 + 1, l0 + 2, l0 + 3,
+                    l1, l1 + 1, l1 + 2, l1 + 3,
+                    l2, l2 + 1, l2 + 2, l2 + 3,
+                    l3, l3 + 1, l3 + 2, l3 + 3,
+                ];
+                let r = self.emit_shuffle(s, s, mask);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Pshuflw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let s = self.read_op_vec(ins, 1, types::I8X16);
+                let imm = ins.immediate8();
+                let w0 = ((imm & 3) * 2) as u8;
+                let w1 = (((imm >> 2) & 3) * 2) as u8;
+                let w2 = (((imm >> 4) & 3) * 2) as u8;
+                let w3 = (((imm >> 6) & 3) * 2) as u8;
+                let mask = [
+                    w0, w0 + 1, w1, w1 + 1, w2, w2 + 1, w3, w3 + 1,
+                    8, 9, 10, 11, 12, 13, 14, 15,
+                ];
+                let r = self.emit_shuffle(s, s, mask);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Pshufhw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let s = self.read_op_vec(ins, 1, types::I8X16);
+                let imm = ins.immediate8();
+                let w0 = (8 + (imm & 3) * 2) as u8;
+                let w1 = (8 + ((imm >> 2) & 3) * 2) as u8;
+                let w2 = (8 + ((imm >> 4) & 3) * 2) as u8;
+                let w3 = (8 + ((imm >> 6) & 3) * 2) as u8;
+                let mask = [
+                    0, 1, 2, 3, 4, 5, 6, 7,
+                    w0, w0 + 1, w1, w1 + 1, w2, w2 + 1, w3, w3 + 1,
+                ];
+                let r = self.emit_shuffle(s, s, mask);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpckldq | Mnemonic::Unpcklps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpckhdq | Mnemonic::Unpckhps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpcklqdq | Mnemonic::Unpcklpd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpckhqdq | Mnemonic::Unpckhpd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpcklbw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpckhbw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpcklwd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [0, 1, 16, 17, 2, 3, 18, 19, 4, 5, 20, 21, 6, 7, 22, 23]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Punpckhwd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = self.emit_shuffle(a, b, [8, 9, 24, 25, 10, 11, 26, 27, 12, 13, 28, 29, 14, 15, 30, 31]);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Pslldq | Mnemonic::Psrldq => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let sh = ins.immediate8() as usize;
+                let z = self.xmm_zero_vec(types::I8X16);
+                if sh >= 16 {
+                    self.write_xmm_vec(d, z);
+                } else if sh > 0 {
+                    let a = self.read_xmm_vec(d, types::I8X16);
+                    let mut mask = [0u8; 16];
+                    if m == Mnemonic::Pslldq {
+                        for i in 0..16 {
+                            mask[i] = if i < sh { 16 } else { (i - sh) as u8 };
+                        }
+                    } else {
+                        for i in 0..16 {
+                            mask[i] = if i + sh < 16 { (i + sh) as u8 } else { 16 };
+                        }
+                    }
+                    let r = self.emit_shuffle(a, z, mask);
+                    self.write_xmm_vec(d, r);
+                }
+                return Ok(true);
+            }
+
+            // ---------------- Packed & Scalar Float Compare Masks (NEON) ----------------
+            Mnemonic::Cmpps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::F32X4);
+                let b = self.read_op_vec(ins, 1, types::F32X4);
+                let r = self.b.ins().fcmp(Self::sse_float_cc(ins.immediate8()), a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Cmppd => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::F64X2);
+                let b = self.read_op_vec(ins, 1, types::F64X2);
+                let r = self.b.ins().fcmp(Self::sse_float_cc(ins.immediate8()), a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Cmpss => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_f32(d);
+                let b = self.read_op_f32(ins, 1);
+                let c = self.b.ins().fcmp(Self::sse_float_cc(ins.immediate8()), a, b);
+                let zero = self.b.ins().iconst(types::I32, 0);
+                let ones = self.b.ins().iconst(types::I32, -1);
+                let m32 = self.b.ins().select(c, ones, zero);
+                let cur = self.read_xmm_vec(d, types::I32X4);
+                let r = self.b.ins().insertlane(cur, m32, 0);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Cmpsd if ins.op_count() >= 3 && ins.op0_kind() == OpKind::Register && xmm_index(ins.op0_register()).is_some() => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_f64(d);
+                let b = self.read_op_f64(ins, 1);
+                let c = self.b.ins().fcmp(Self::sse_float_cc(ins.immediate8()), a, b);
+                let zero = self.b.ins().iconst(types::I64, 0);
+                let ones = self.b.ins().iconst(types::I64, -1);
+                let m64 = self.b.ins().select(c, ones, zero);
+                let cur = self.read_xmm_vec(d, types::I64X2);
+                let r = self.b.ins().insertlane(cur, m64, 0);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+
+            // ---------------- Movmskps / Movmskpd ----------------
+            Mnemonic::Movmskps => {
+                let g = gpr_info(ins.op0_register()).unwrap().0;
+                let s = xmm_index(ins.op1_register()).unwrap();
+                let v = self.read_xmm_vec(s, types::I32X4);
+                let l0 = self.b.ins().extractlane(v, 0);
+                let l1 = self.b.ins().extractlane(v, 1);
+                let l2 = self.b.ins().extractlane(v, 2);
+                let l3 = self.b.ins().extractlane(v, 3);
+                let b0 = self.b.ins().ushr_imm(l0, 31);
+                let b1 = self.b.ins().ushr_imm(l1, 31);
+                let b2 = self.b.ins().ushr_imm(l2, 31);
+                let b3 = self.b.ins().ushr_imm(l3, 31);
+                let b1s = self.b.ins().ishl_imm(b1, 1);
+                let b2s = self.b.ins().ishl_imm(b2, 2);
+                let b3s = self.b.ins().ishl_imm(b3, 3);
+                let r01 = self.b.ins().bor(b0, b1s);
+                let r23 = self.b.ins().bor(b2s, b3s);
+                let r = self.b.ins().bor(r01, r23);
+                self.write_gpr32(g, r);
+                return Ok(true);
+            }
+            Mnemonic::Movmskpd => {
+                let g = gpr_info(ins.op0_register()).unwrap().0;
+                let s = xmm_index(ins.op1_register()).unwrap();
+                let v = self.read_xmm_vec(s, types::I64X2);
+                let l0 = self.b.ins().extractlane(v, 0);
+                let l1 = self.b.ins().extractlane(v, 1);
+                let b0_64 = self.b.ins().ushr_imm(l0, 63);
+                let b1_64 = self.b.ins().ushr_imm(l1, 63);
+                let b0 = self.b.ins().ireduce(types::I32, b0_64);
+                let b1 = self.b.ins().ireduce(types::I32, b1_64);
+                let b1s = self.b.ins().ishl_imm(b1, 1);
+                let r = self.b.ins().bor(b0, b1s);
+                self.write_gpr32(g, r);
+                return Ok(true);
+            }
+
+            // ---------------- Packed Float <-> Int Conversions (NEON) ----------------
+            Mnemonic::Cvtdq2ps => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let s = self.read_op_vec(ins, 1, types::I32X4);
+                let r = self.b.ins().fcvt_from_sint(types::F32X4, s);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Cvttps2dq => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let s = self.read_op_vec(ins, 1, types::F32X4);
+                let r = self.b.ins().fcvt_to_sint_sat(types::I32X4, s);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Cvtps2dq => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let s = self.read_op_vec(ins, 1, types::F32X4);
+                let n = self.b.ins().nearest(s);
+                let r = self.b.ins().fcvt_to_sint_sat(types::I32X4, n);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+
+            // ---------------- Packed Integer Mul / Min / Max / Avg / Pack / Imm Shifts (NEON) ----------------
+            Mnemonic::Pmullw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I16X8);
+                let b = self.read_op_vec(ins, 1, types::I16X8);
+                let r = self.b.ins().imul(a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Pminsw | Mnemonic::Pmaxsw | Mnemonic::Pavgw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I16X8);
+                let b = self.read_op_vec(ins, 1, types::I16X8);
+                let r = match m {
+                    Mnemonic::Pminsw => self.b.ins().smin(a, b),
+                    Mnemonic::Pmaxsw => self.b.ins().smax(a, b),
+                    _ => self.b.ins().avg_round(a, b),
+                };
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Pminub | Mnemonic::Pmaxub | Mnemonic::Pavgb => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I8X16);
+                let b = self.read_op_vec(ins, 1, types::I8X16);
+                let r = match m {
+                    Mnemonic::Pminub => self.b.ins().umin(a, b),
+                    Mnemonic::Pmaxub => self.b.ins().umax(a, b),
+                    _ => self.b.ins().avg_round(a, b),
+                };
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Packsswb => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I16X8);
+                let b = self.read_op_vec(ins, 1, types::I16X8);
+                let r = self.b.ins().snarrow(a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Packssdw => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I32X4);
+                let b = self.read_op_vec(ins, 1, types::I32X4);
+                let r = self.b.ins().snarrow(a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Packuswb => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let a = self.read_xmm_vec(d, types::I16X8);
+                let b = self.read_op_vec(ins, 1, types::I16X8);
+                let r = self.b.ins().unarrow(a, b);
+                self.write_xmm_vec(d, r);
+                return Ok(true);
+            }
+            Mnemonic::Psllw | Mnemonic::Psrlw | Mnemonic::Psraw if ins.op1_kind() == OpKind::Immediate8 => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let sh = ins.immediate8() as i64;
+                if sh >= 16 {
+                    let r = if m == Mnemonic::Psraw {
+                        let a = self.read_xmm_vec(d, types::I16X8);
+                        self.b.ins().sshr_imm(a, 15)
+                    } else {
+                        self.xmm_zero_vec(types::I16X8)
+                    };
+                    self.write_xmm_vec(d, r);
+                } else if sh > 0 {
+                    let a = self.read_xmm_vec(d, types::I16X8);
+                    let r = match m {
+                        Mnemonic::Psllw => self.b.ins().ishl_imm(a, sh),
+                        Mnemonic::Psrlw => self.b.ins().ushr_imm(a, sh),
+                        _ => self.b.ins().sshr_imm(a, sh),
+                    };
+                    self.write_xmm_vec(d, r);
+                }
+                return Ok(true);
+            }
+            Mnemonic::Pslld | Mnemonic::Psrld | Mnemonic::Psrad if ins.op1_kind() == OpKind::Immediate8 => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let sh = ins.immediate8() as i64;
+                if sh >= 32 {
+                    let r = if m == Mnemonic::Psrad {
+                        let a = self.read_xmm_vec(d, types::I32X4);
+                        self.b.ins().sshr_imm(a, 31)
+                    } else {
+                        self.xmm_zero_vec(types::I32X4)
+                    };
+                    self.write_xmm_vec(d, r);
+                } else if sh > 0 {
+                    let a = self.read_xmm_vec(d, types::I32X4);
+                    let r = match m {
+                        Mnemonic::Pslld => self.b.ins().ishl_imm(a, sh),
+                        Mnemonic::Psrld => self.b.ins().ushr_imm(a, sh),
+                        _ => self.b.ins().sshr_imm(a, sh),
+                    };
+                    self.write_xmm_vec(d, r);
+                }
+                return Ok(true);
+            }
+            Mnemonic::Psllq | Mnemonic::Psrlq if ins.op1_kind() == OpKind::Immediate8 => {
+                let d = xmm_index(ins.op0_register()).unwrap();
+                let sh = ins.immediate8() as i64;
+                if sh >= 64 {
+                    let z = self.xmm_zero_vec(types::I64X2);
+                    self.write_xmm_vec(d, z);
+                } else if sh > 0 {
+                    let a = self.read_xmm_vec(d, types::I64X2);
+                    let r = if m == Mnemonic::Psllq {
+                        self.b.ins().ishl_imm(a, sh)
+                    } else {
+                        self.b.ins().ushr_imm(a, sh)
+                    };
+                    self.write_xmm_vec(d, r);
+                }
                 return Ok(true);
             }
 

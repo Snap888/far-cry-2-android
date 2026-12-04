@@ -29,6 +29,7 @@ extern "C" {
     /// or EH wrapper), writing the next VA into `*next_va`. Returns 0 if normal guest code.
     fn ac_jit_try_host(va: u32, expected_ret: u32, next_va: *mut u32) -> i32;
     fn ac_jit_resolve_host_shim(va: u32, out_shim: *mut usize, out_export_va: *mut u32) -> i32;
+    fn ac_jit_invoke_shim(fn_ptr: usize);
     fn ac_jit_is_eh_va(va: u32) -> i32;
     fn ac_jit_fatal_unresolved(va: u32, from: u32) -> !;
 }
@@ -140,7 +141,7 @@ impl JitEngine {
         Some(func)
     }
 
-    fn find_or_compile_host_shim(&self, va: u32, fn_ptr: usize) -> Option<AcJitFn> {
+    fn find_or_compile_host_shim(&self, va: u32, fn_ptr: usize, lockfree: bool) -> Option<AcJitFn> {
         if let Some(f) = self.main_table.get(va) {
             return Some(f);
         }
@@ -148,7 +149,8 @@ impl JitEngine {
         if let Some(f) = self.main_table.get(va) {
             return Some(f);
         }
-        let code = crate::lower::compile_host_shim_trampoline(fn_ptr).ok()?;
+        let invoke = if lockfree { 0 } else { ac_jit_invoke_shim as *const () as usize };
+        let code = crate::lower::compile_host_shim_trampoline(fn_ptr, invoke).ok()?;
         let ptr = self.arena.emit(&code).ok()?;
         let func: AcJitFn = unsafe { core::mem::transmute(ptr) };
         self.main_table.insert(va, func);
@@ -185,8 +187,8 @@ impl JitEngine {
             let mut shim_fn: usize = 0;
             let mut exp_va: u32 = 0;
             let kind = ac_jit_resolve_host_shim(va, &mut shim_fn, &mut exp_va);
-            if kind == 1 && shim_fn != 0 {
-                if let Some(f) = self.find_or_compile_host_shim(va, shim_fn) {
+            if (kind == 1 || kind == 3) && shim_fn != 0 {
+                if let Some(f) = self.find_or_compile_host_shim(va, shim_fn, kind == 3) {
                     va = f(cpu, mem_base);
                     continue;
                 }

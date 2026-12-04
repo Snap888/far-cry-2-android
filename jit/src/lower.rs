@@ -52,6 +52,8 @@ fn host_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
     ISA.get_or_init(|| {
         let mut fb = settings::builder();
         fb.set("opt_level", "speed").unwrap();
+        #[cfg(not(debug_assertions))]
+        fb.set("enable_verifier", "false").unwrap();
         // `is_pic = false` keeps internal branches PC-relative while emitting exact
         // `Reloc::Abs8` 8-byte helper slots for colocated=false symbols (ASLR-safe disk cache).
         fb.set("is_pic", "false").unwrap();
@@ -493,6 +495,7 @@ pub(crate) struct Lowerer<'a, 'b> {
     pub(crate) sig_cmpxchg: cranelift_codegen::ir::SigRef,
     pub(crate) sig_cmpxchg8b: cranelift_codegen::ir::SigRef,
     pub(crate) sig_xadd: cranelift_codegen::ir::SigRef,
+    pub(crate) sig_lock_rmw: cranelift_codegen::ir::SigRef,
     pub(crate) sig_u32_u32: cranelift_codegen::ir::SigRef,
     pub(crate) sig_unimpl: cranelift_codegen::ir::SigRef,
 }
@@ -1165,6 +1168,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
+    fn call_lock_rmw(&mut self, ea: Value, val: Value, sz: u32, op: u32) -> Value {
+        let szv = self.b.ins().iconst(types::I32, sz as i64);
+        let opv = self.b.ins().iconst(types::I32, op as i64);
+        let gv = self.helper_gv(HelperId::LockRmw);
+        let fptr = self.b.ins().symbol_value(types::I64, gv);
+        let call = self
+            .b
+            .ins()
+            .call_indirect(self.sig_lock_rmw, fptr, &[self.mem_base, ea, val, szv, opv]);
+        self.b.inst_results(call)[0]
+    }
+
     fn emit_tail(&mut self, target_va: Value) {
         self.flush_state_to_cpu(true);
         if self.is_thunk {
@@ -1247,10 +1262,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             | Mnemonic::Prefetcht1
             | Mnemonic::Prefetcht2
             | Mnemonic::Prefetchnta
-            | Mnemonic::Lfence
-            | Mnemonic::Mfence
-            | Mnemonic::Sfence
             | Mnemonic::Clflush => Ok(false),
+            Mnemonic::Lfence | Mnemonic::Mfence | Mnemonic::Sfence => {
+                self.b.ins().fence();
+                Ok(false)
+            }
 
             // ---------------- Data Movement ----------------
             Mnemonic::Mov => {
@@ -1283,10 +1299,22 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             }
             Mnemonic::Xchg => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
-                let b = self.read_op_sized(ins, 1, sz);
-                self.write_op_sized(ins, 0, b, sz);
-                self.write_op_sized(ins, 1, a, sz);
+                if ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let b = self.read_op_sized(ins, 1, sz);
+                    let old = self.call_lock_rmw(ea, b, sz, 0);
+                    self.write_op_sized(ins, 1, old, sz);
+                } else if ins.op1_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let old = self.call_lock_rmw(ea, a, sz, 0);
+                    self.write_op_sized(ins, 0, old, sz);
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let b = self.read_op_sized(ins, 1, sz);
+                    self.write_op_sized(ins, 0, b, sz);
+                    self.write_op_sized(ins, 1, a, sz);
+                }
                 Ok(false)
             }
             Mnemonic::Bswap => {
@@ -1400,10 +1428,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             // ---------------- Integer Arithmetic ----------------
             Mnemonic::Add => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
                 let b = self.read_op_sized(ins, 1, sz);
-                let r = self.b.ins().iadd(a, b);
-                self.write_op_sized(ins, 0, r, sz);
+                let (a, r) = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let old = self.call_lock_rmw(ea, b, sz, 1);
+                    let r = self.b.ins().iadd(old, b);
+                    (old, r)
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let r = self.b.ins().iadd(a, b);
+                    self.write_op_sized(ins, 0, r, sz);
+                    (a, r)
+                };
                 self.set_add_flags(a, b, r, None, sz, true);
                 Ok(false)
             }
@@ -1420,10 +1456,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             }
             Mnemonic::Sub => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
                 let b = self.read_op_sized(ins, 1, sz);
-                let r = self.b.ins().isub(a, b);
-                self.write_op_sized(ins, 0, r, sz);
+                let (a, r) = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let old = self.call_lock_rmw(ea, b, sz, 2);
+                    let r = self.b.ins().isub(old, b);
+                    (old, r)
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let r = self.b.ins().isub(a, b);
+                    self.write_op_sized(ins, 0, r, sz);
+                    (a, r)
+                };
                 self.set_sub_flags(a, b, r, None, sz, true);
                 Ok(false)
             }
@@ -1448,19 +1492,35 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             }
             Mnemonic::Inc => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
                 let one = self.b.ins().iconst(types::I32, 1);
-                let r = self.b.ins().iadd(a, one);
-                self.write_op_sized(ins, 0, r, sz);
+                let (a, r) = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let old = self.call_lock_rmw(ea, one, sz, 1);
+                    let r = self.b.ins().iadd(old, one);
+                    (old, r)
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let r = self.b.ins().iadd(a, one);
+                    self.write_op_sized(ins, 0, r, sz);
+                    (a, r)
+                };
                 self.set_add_flags(a, one, r, None, sz, false); // INC preserves CF
                 Ok(false)
             }
             Mnemonic::Dec => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
                 let one = self.b.ins().iconst(types::I32, 1);
-                let r = self.b.ins().isub(a, one);
-                self.write_op_sized(ins, 0, r, sz);
+                let (a, r) = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let old = self.call_lock_rmw(ea, one, sz, 2);
+                    let r = self.b.ins().isub(old, one);
+                    (old, r)
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let r = self.b.ins().isub(a, one);
+                    self.write_op_sized(ins, 0, r, sz);
+                    (a, r)
+                };
                 self.set_sub_flags(a, one, r, None, sz, false); // DEC preserves CF
                 Ok(false)
             }
@@ -1484,25 +1544,44 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             // ---------------- Bitwise Logic ----------------
             Mnemonic::And => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
                 let b = self.read_op_sized(ins, 1, sz);
-                let r = self.b.ins().band(a, b);
-                self.write_op_sized(ins, 0, r, sz);
+                let r = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let old = self.call_lock_rmw(ea, b, sz, 3);
+                    self.b.ins().band(old, b)
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let r = self.b.ins().band(a, b);
+                    self.write_op_sized(ins, 0, r, sz);
+                    r
+                };
                 self.set_logic_flags(r, sz);
                 Ok(false)
             }
             Mnemonic::Or => {
                 let sz = self.op_size(ins, 0);
-                let a = self.read_op_sized(ins, 0, sz);
                 let b = self.read_op_sized(ins, 1, sz);
-                let r = self.b.ins().bor(a, b);
-                self.write_op_sized(ins, 0, r, sz);
+                let r = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let old = self.call_lock_rmw(ea, b, sz, 4);
+                    self.b.ins().bor(old, b)
+                } else {
+                    let a = self.read_op_sized(ins, 0, sz);
+                    let r = self.b.ins().bor(a, b);
+                    self.write_op_sized(ins, 0, r, sz);
+                    r
+                };
                 self.set_logic_flags(r, sz);
                 Ok(false)
             }
             Mnemonic::Xor => {
                 let sz = self.op_size(ins, 0);
-                let r = if ins.op0_kind() == OpKind::Register
+                let r = if ins.has_lock_prefix() && ins.op0_kind() == OpKind::Memory {
+                    let ea = self.compute_ea32(ins);
+                    let b = self.read_op_sized(ins, 1, sz);
+                    let old = self.call_lock_rmw(ea, b, sz, 5);
+                    self.b.ins().bxor(old, b)
+                } else if ins.op0_kind() == OpKind::Register
                     && ins.op1_kind() == OpKind::Register
                     && ins.op0_register() == ins.op1_register()
                 {
@@ -2570,24 +2649,38 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 let byte_off = self.b.ins().ishl_imm(word_off, if sz == 2 { 1 } else { 2 });
                 ea = self.b.ins().iadd(ea, byte_off);
             }
-            let ptr = self.guest_to_host(ea);
-            let val = self.load_mem_sized(ptr, sz);
             let pos = self.b.ins().band_imm(bit_idx, (bits - 1) as i64);
-            let sh = self.b.ins().ushr(val, pos);
-            let cf = self.b.ins().band_imm(sh, 1);
-            self.b.def_var(self.cf, cf);
-            if m != Mnemonic::Bt {
+            if m != Mnemonic::Bt && ins.has_lock_prefix() {
                 let one = self.b.ins().iconst(types::I32, 1);
                 let mask = self.b.ins().ishl(one, pos);
-                let nv = match m {
-                    Mnemonic::Bts => self.b.ins().bor(val, mask),
-                    Mnemonic::Btr => {
-                        let nm = self.b.ins().bnot(mask);
-                        self.b.ins().band(val, nm)
-                    }
-                    _ => self.b.ins().bxor(val, mask),
+                let (rmw_op, arg) = match m {
+                    Mnemonic::Bts => (4u32, mask),
+                    Mnemonic::Btr => (3u32, self.b.ins().bnot(mask)),
+                    _ => (5u32, mask),
                 };
-                self.store_mem_sized(ptr, nv, sz);
+                let old = self.call_lock_rmw(ea, arg, sz, rmw_op);
+                let sh = self.b.ins().ushr(old, pos);
+                let cf = self.b.ins().band_imm(sh, 1);
+                self.b.def_var(self.cf, cf);
+            } else {
+                let ptr = self.guest_to_host(ea);
+                let val = self.load_mem_sized(ptr, sz);
+                let sh = self.b.ins().ushr(val, pos);
+                let cf = self.b.ins().band_imm(sh, 1);
+                self.b.def_var(self.cf, cf);
+                if m != Mnemonic::Bt {
+                    let one = self.b.ins().iconst(types::I32, 1);
+                    let mask = self.b.ins().ishl(one, pos);
+                    let nv = match m {
+                        Mnemonic::Bts => self.b.ins().bor(val, mask),
+                        Mnemonic::Btr => {
+                            let nm = self.b.ins().bnot(mask);
+                            self.b.ins().band(val, nm)
+                        }
+                        _ => self.b.ins().bxor(val, mask),
+                    };
+                    self.store_mem_sized(ptr, nv, sz);
+                }
             }
         } else {
             let val = self.read_op_sized(ins, 0, sz);
@@ -2618,6 +2711,8 @@ pub fn aarch64_android_isa() -> &'static dyn cranelift_codegen::isa::TargetIsa {
     ISA.get_or_init(|| {
         let mut fb = settings::builder();
         fb.set("opt_level", "speed").unwrap();
+        #[cfg(not(debug_assertions))]
+        fb.set("enable_verifier", "false").unwrap();
         fb.set("is_pic", "false").unwrap();
         let triple: target_lexicon::Triple = "aarch64-linux-android".parse().unwrap();
         let isa_builder = cranelift_codegen::isa::lookup(triple).expect("aarch64 isa missing");
@@ -2692,6 +2787,7 @@ pub fn compile_function_for_isa(
         let sig_cmpxchg = mk_sig(&mut b, &[types::I64, types::I64, types::I32, types::I32, types::I32], None);
         let sig_cmpxchg8b = mk_sig(&mut b, &[types::I64, types::I64, types::I32], None);
         let sig_xadd = mk_sig(&mut b, &[types::I64, types::I64, types::I32, types::I32, types::I32], Some(types::I32));
+        let sig_lock_rmw = mk_sig(&mut b, &[types::I64, types::I32, types::I32, types::I32, types::I32], Some(types::I32));
         let sig_u32_u32 = mk_sig(&mut b, &[types::I64, types::I64, types::I32, types::I32], None);
         let sig_unimpl = mk_sig(&mut b, &[types::I64, types::I32, types::I32], None);
 
@@ -2732,6 +2828,7 @@ pub fn compile_function_for_isa(
             sig_cmpxchg,
             sig_cmpxchg8b,
             sig_xadd,
+            sig_lock_rmw,
             sig_u32_u32,
             sig_unimpl,
         };
@@ -2820,9 +2917,10 @@ pub fn compile_function(decoded: &DecodedFunction) -> Result<CompiledCode, Strin
 }
 
 /// Compile a tiny process-local native trampoline `(cpu, mem_base) -> ret_va`
-/// that invokes a host C shim (`extern "C" fn()`) directly from `CodeTable`
-/// without going through `ac_jit_call` / `ac_jit_try_host`.
-pub fn compile_host_shim_trampoline(fn_ptr: usize) -> Result<Vec<u8>, String> {
+/// that invokes a host C shim. When `invoke_shim_ptr != 0`, routes through
+/// `ac_jit_invoke_shim(fn_ptr)` (serialized under the machine lock); when
+/// `invoke_shim_ptr == 0` (lock-free / self-synchronized shim), calls `fn_ptr()` directly.
+pub fn compile_host_shim_trampoline(fn_ptr: usize, invoke_shim_ptr: usize) -> Result<Vec<u8>, String> {
     let isa = host_isa();
     let mut sig = Signature::new(CallConv::SystemV);
     sig.params.push(AbiParam::new(types::I64));
@@ -2848,9 +2946,18 @@ pub fn compile_host_shim_trampoline(fn_ptr: usize) -> Result<Vec<u8>, String> {
         let ptr = b.ins().iadd(mem_base, esp64);
         let ret_va = b.ins().load(types::I32, mf_xmm(), ptr, 0);
 
-        let sig_void = b.import_signature(Signature::new(CallConv::SystemV));
-        let callee = b.ins().iconst(types::I64, fn_ptr as i64);
-        b.ins().call_indirect(sig_void, callee, &[]);
+        if invoke_shim_ptr != 0 {
+            let mut sig_inv = Signature::new(CallConv::SystemV);
+            sig_inv.params.push(AbiParam::new(types::I64));
+            let sig_inv_ref = b.import_signature(sig_inv);
+            let inv = b.ins().iconst(types::I64, invoke_shim_ptr as i64);
+            let arg = b.ins().iconst(types::I64, fn_ptr as i64);
+            b.ins().call_indirect(sig_inv_ref, inv, &[arg]);
+        } else {
+            let sig_void = b.import_signature(Signature::new(CallConv::SystemV));
+            let callee = b.ins().iconst(types::I64, fn_ptr as i64);
+            b.ins().call_indirect(sig_void, callee, &[]);
+        }
         b.ins().return_(&[ret_va]);
         b.finalize(isa.frontend_config());
     }

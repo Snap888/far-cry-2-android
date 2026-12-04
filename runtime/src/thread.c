@@ -121,6 +121,9 @@ static void thread_finish(tm_thread *t, uint32_t code) {
     tm_sync_unlock();
 }
 
+extern int tm_machine_held(void);
+extern int tm_parallel_jit_enabled(void);
+
 static void *thread_main(void *arg) {
     tm_thread *t = arg;
     tm_machine_lock();
@@ -137,10 +140,14 @@ static void *thread_main(void *arg) {
     if (setjmp(t->exit_jmp) == 0) {
         tm_tls_callbacks(2);   /* DLL_THREAD_ATTACH */
         TM_INFO("guest thread %u starts at %08X(%08X)", t->tid, t->start, t->param);
+#ifdef AC_LAZY_JIT
+        if (tm_parallel_jit_enabled()) tm_machine_unlock();
+#endif
         code = tm_call_guest(t->start, 1, t->param);
     } else {
         code = t->exit_code == 259 ? 0 : t->exit_code;
     }
+    if (!tm_machine_held()) tm_machine_lock();
     TM_INFO("guest thread %u exited with %u", t->tid, code);
     thread_finish(t, code);
     tm_machine_unlock();
@@ -170,7 +177,7 @@ void tm_exit_thread(uint32_t code) {
         TM_INFO("ExitThread on the main thread -> process exit %u", code);
         g_guest_exit_code = (int)code;
         g_guest_exit_requested = 1;
-        tm_machine_unlock();
+        if (tm_machine_held()) tm_machine_unlock();
         _exit((int)code);
     }
     t->exit_code = code;
@@ -306,7 +313,14 @@ int tm_run(const char *exe_path) {
     tm_load_lifted_modules(); /* bundled DLLs recompiled as extra modules */
     tm_tls_callbacks(1);      /* DLL_PROCESS_ATTACH */
     tm_status("Running original entry point %08X", g_image.entry);
+#ifdef AC_LAZY_JIT
+    if (tm_parallel_jit_enabled()) {
+        TM_INFO("Lazy JIT multi-core parallel execution enabled (TM_PARALLEL_JIT=1)");
+        tm_machine_unlock();
+    }
+#endif
     uint32_t r = tm_call_guest(g_image.entry, 0);
+    if (!tm_machine_held()) tm_machine_lock();
     TM_INFO("entry returned %u", r);
     tm_machine_unlock();
     return (int)r;
