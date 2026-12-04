@@ -24,9 +24,11 @@ pub enum HelperId {
     SseOp = 11,
     YieldCheck = 12,
     Unimpl = 13,
+    CodeTableSlots = 14,
+    X87Recenter = 15,
 }
 
-pub const HELPER_COUNT: usize = 14;
+pub const HELPER_COUNT: usize = 16;
 
 pub fn helper_address(id: u16) -> Option<u64> {
     let ptr: usize = match id {
@@ -44,9 +46,16 @@ pub fn helper_address(id: u16) -> Option<u64> {
         11 => ac_jit_sse_op as *const () as usize,
         12 => ac_jit_yield_check as *const () as usize,
         13 => ac_jit_unimpl as *const () as usize,
+        14 => crate::ac_jit_code_table_slots() as usize,
+        15 => ac_jit_x87_recenter as *const () as usize,
         _ => return None,
     };
     Some(ptr as u64)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ac_jit_x87_recenter(c: *mut RecompCpu) {
+    (*c).fp_ensure_window();
 }
 
 extern "C" {
@@ -594,7 +603,7 @@ pub unsafe extern "C" fn ac_jit_lock_xadd(
 }
 
 /// Periodic yield hook on backward branches (matches `recomp_yield_hook` / `tm_machine_yield`).
-/// Caller (`emit_backedge_yield`) already gates invocation to every 16,384 backedges.
+/// Caller (`emit_backedge_yield`) gates invocation to every 65,536 backedges.
 #[no_mangle]
 pub unsafe extern "C" fn ac_jit_yield_check(_c: *mut RecompCpu) {
     tm_machine_yield();

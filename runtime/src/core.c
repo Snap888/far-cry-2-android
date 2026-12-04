@@ -656,6 +656,35 @@ __attribute__((constructor)) static void tm_core_ctor(void) { recomp_yield_hook 
 
 /* ------------------------------------------------ host -> guest calls */
 #ifdef AC_LAZY_JIT
+int ac_jit_resolve_host_shim(uint32_t va, uintptr_t *out_shim, uint32_t *out_export_va) {
+    if (__builtin_expect(!t_holds || tm_log_level >= TM_LOG_TRACE, 0)) return 0;
+    if (__builtin_expect(g_override_count != 0, 0) &&
+        (g_override_bloom[OVR_BIT(va) >> 6] >> (OVR_BIT(va) & 63) & 1)) {
+        tm_shim_fn m = recomp_lookup_manual(va);
+        if (m) {
+            *out_shim = (uintptr_t)m;
+            *out_export_va = 0;
+            return 1;
+        }
+    }
+    if (va >= TM_SHIM_BASE) {
+        extern int tm_lookup_import_jit_cacheable(uint32_t va, tm_shim_fn *out_shim, uint32_t *out_export_va);
+        tm_shim_fn fn = NULL;
+        uint32_t exp_va = 0;
+        int kind = tm_lookup_import_jit_cacheable(va, &fn, &exp_va);
+        if (kind == 1 && fn) {
+            *out_shim = (uintptr_t)fn;
+            *out_export_va = 0;
+            return 1;
+        } else if (kind == 2 && exp_va) {
+            *out_shim = 0;
+            *out_export_va = exp_va;
+            return 2;
+        }
+    }
+    return 0;
+}
+
 int ac_jit_try_host(uint32_t va, uint32_t expected_ret, uint32_t *next_va) {
     /* 1. Manual host overrides */
     if (__builtin_expect(g_override_count != 0, 0) &&

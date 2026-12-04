@@ -7,14 +7,22 @@ use std::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::Mutex;
 
-const CACHE_SLOTS: usize = 1 << 18; // 262,144 slots (~4 MiB)
-const CACHE_MASK: usize = CACHE_SLOTS - 1;
+pub const CACHE_SLOTS: usize = 1 << 18; // 262,144 slots (~4 MiB)
+pub const CACHE_MASK: usize = CACHE_SLOTS - 1;
 const CHUNK_SIZE: usize = 4 * 1024 * 1024; // 4 MiB W^X slabs
 
+#[repr(C)]
 struct Slot {
     target: AtomicU32,
+    _pad: u32,
     fn_ptr: AtomicPtr<u8>,
 }
+
+const _: () = {
+    assert!(core::mem::size_of::<Slot>() == 16);
+    assert!(core::mem::offset_of!(Slot, target) == 0);
+    assert!(core::mem::offset_of!(Slot, fn_ptr) == 8);
+};
 
 pub struct CodeTable {
     slots: Box<[Slot]>,
@@ -27,6 +35,7 @@ impl CodeTable {
         for _ in 0..CACHE_SLOTS {
             v.push(Slot {
                 target: AtomicU32::new(0),
+                _pad: 0,
                 fn_ptr: AtomicPtr::new(ptr::null_mut()),
             });
         }
@@ -34,6 +43,11 @@ impl CodeTable {
             slots: v.into_boxed_slice(),
             fallback: Mutex::new(HashMap::new()),
         }
+    }
+
+    #[inline(always)]
+    pub fn slots_ptr(&self) -> *const u8 {
+        self.slots.as_ptr() as *const u8
     }
 
     #[inline(always)]

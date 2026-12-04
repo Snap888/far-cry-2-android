@@ -263,6 +263,23 @@ int tm_lookup_import_jit(uint32_t va, tm_shim_fn *out_shim, uint32_t *out_export
     }
     return 0;
 }
+
+int tm_lookup_import_jit_cacheable(uint32_t va, tm_shim_fn *out_shim, uint32_t *out_export_va) {
+    if (va >= TM_SHIM_BASE && va < TM_SHIM_BASE + g_nshims * TM_SHIM_STRIDE && (va - TM_SHIM_BASE) % TM_SHIM_STRIDE == 0) {
+        shim_rec *r = &g_shims[(va - TM_SHIM_BASE) / TM_SHIM_STRIDE];
+        if (r->lifted) {
+            *out_shim = NULL;
+            *out_export_va = (uint32_t)((uintptr_t)r->lifted >> 1);
+            return 2;
+        }
+        if (r->fn) {
+            *out_shim = r->fn;
+            *out_export_va = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
 #endif
 
 #ifndef RECOMP_REG_ABI

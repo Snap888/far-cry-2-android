@@ -28,6 +28,7 @@ extern "C" {
     /// Returns 1 if `va` was handled by host (manual override, import shim, lifted export,
     /// or EH wrapper), writing the next VA into `*next_va`. Returns 0 if normal guest code.
     fn ac_jit_try_host(va: u32, expected_ret: u32, next_va: *mut u32) -> i32;
+    fn ac_jit_resolve_host_shim(va: u32, out_shim: *mut usize, out_export_va: *mut u32) -> i32;
     fn ac_jit_is_eh_va(va: u32) -> i32;
     fn ac_jit_fatal_unresolved(va: u32, from: u32) -> !;
 }
@@ -139,6 +140,21 @@ impl JitEngine {
         Some(func)
     }
 
+    fn find_or_compile_host_shim(&self, va: u32, fn_ptr: usize) -> Option<AcJitFn> {
+        if let Some(f) = self.main_table.get(va) {
+            return Some(f);
+        }
+        let _guard = self.compile_lock.lock().unwrap();
+        if let Some(f) = self.main_table.get(va) {
+            return Some(f);
+        }
+        let code = crate::lower::compile_host_shim_trampoline(fn_ptr).ok()?;
+        let ptr = self.arena.emit(&code).ok()?;
+        let func: AcJitFn = unsafe { core::mem::transmute(ptr) };
+        self.main_table.insert(va, func);
+        Some(func)
+    }
+
     #[inline(always)]
     unsafe fn run_loop(&self, cpu: *mut RecompCpu, mem_base: usize, target_va: u32, expected_ret: u32, first_unwrapped: bool) {
         let mut va = target_va;
@@ -155,16 +171,35 @@ impl JitEngine {
                 ac_jit_fatal_unresolved(va, (*cpu).c_cur_func);
             }
 
-            // Ultra-fast probe-0 path for normal compiled guest functions (never holds EH/overrides/imports).
-            if va < 0xFFE0_0000 {
-                if let Some(f) = self.main_table.get(va) {
+            // Ultra-fast probe-0 path for compiled guest functions AND cached host shim trampolines.
+            if let Some(f) = self.main_table.get(va) {
+                if va < 0xFFE0_0000 {
                     (*cpu).c_cur_func = va;
+                }
+                va = f(cpu, mem_base);
+                continue;
+            }
+
+            // Cacheable host shims (D3D9 COM, Win32, CRT, manual overrides) and lifted DLL exports:
+            // emit a tiny in-memory trampoline into `main_table` so subsequent calls hit inline fast_blk.
+            let mut shim_fn: usize = 0;
+            let mut exp_va: u32 = 0;
+            let kind = ac_jit_resolve_host_shim(va, &mut shim_fn, &mut exp_va);
+            if kind == 1 && shim_fn != 0 {
+                if let Some(f) = self.find_or_compile_host_shim(va, shim_fn) {
+                    va = f(cpu, mem_base);
+                    continue;
+                }
+            } else if kind == 2 && exp_va != 0 && !self.is_eh(exp_va) {
+                if let Some(f) = self.find_or_compile(exp_va, false) {
+                    self.main_table.insert(va, f);
+                    (*cpu).c_cur_func = exp_va;
                     va = f(cpu, mem_base);
                     continue;
                 }
             }
 
-            // Check host overrides, imports (TM_SHIM_BASE / IAT), lifted DLL exports, and EH table.
+            // Fallback: uncacheable host overrides, IAT slots, missing imports, trace mode, and EH wrappers.
             let mut next_va: u32 = 0;
             if ac_jit_try_host(va, expected_ret, &mut next_va) != 0 {
                 va = next_va;
@@ -188,6 +223,10 @@ static ENGINE: OnceLock<JitEngine> = OnceLock::new();
 
 fn engine() -> &'static JitEngine {
     ENGINE.get_or_init(JitEngine::new)
+}
+
+pub fn ac_jit_code_table_slots() -> u64 {
+    engine().main_table.slots_ptr() as u64
 }
 
 /// Initialize the Lazy JIT engine with the main PE32 image (`AssassinsCreed_Dx9.exe`)
