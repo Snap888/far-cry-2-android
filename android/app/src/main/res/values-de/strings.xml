@@ -42,7 +42,7 @@
     <string name="exe_wrong">"bin/FarCry2.exe hat nicht die erwartete Version. Bitte neu importieren."</string>
     <string name="data_present">"Spieldaten vorhanden."</string>
     <string name="no_picker">"Kein Dateiauswahl-Dialog verfügbar: %1$s"</string>
-    <string name="imp_no_exe_dir">"In diesem Ordner ist kein bin/FarCry2.exe. Wähle den Ordner deiner Assassin\'s-Creed-Installation."</string>
+    <string name="imp_no_exe_dir">"In diesem Ordner ist kein bin/FarCry2.exe. Wähle den Ordner deiner Far-Cry-2-Installation."</string>
     <string name="imp_no_exe_zip">"In dieser ZIP-Datei ist kein bin/FarCry2.exe."</string>
     <string name="imp_no_space">"Zu wenig freier Speicher: etwa %1$.1f GB nötig, %2$.1f GB frei."</string>
     <string name="imp_cancelled">"Import abgebrochen."</string>
@@ -50,6 +50,6 @@
     <string name="imp_wrong_exe">"Diese bin/FarCry2.exe passt nicht zu diesem Port (erwartet wird die GOG-PC-Version 1.02, SHA-256 %1$s…, gefunden %2$s…)."</string>
     <string name="imp_incomplete">"Unvollständig: Data_Win32/worlds/worlds.dat fehlt."</string>
     <string name="imp_done">"Spieldaten importiert: %1$d Dateien, %2$.1f GB."</string>
-    <string name="touch_high">"HOCH"</string>
-    <string name="touch_lock">"ZIEL"</string>
+    <string name="touch_high">"FEUER"</string>
+    <string name="touch_lock">"ZIELEN"</string>
 </resources>

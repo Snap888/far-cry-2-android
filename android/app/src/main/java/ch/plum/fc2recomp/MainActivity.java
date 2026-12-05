@@ -90,14 +90,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         if (touchUpPending) ui.postDelayed(touchRelease, 70);
     };
 
-    // XInput state mirrored from Android input events: up to 4 controllers, one slot (XInput
-    // user index) per physical device; the on-screen touch pad is a device of its own.
-    static final int PADS = 4, NO_DEVICE = Integer.MIN_VALUE, TOUCH_DEVICE = -1000;
-    private final int[] slotDevice = { NO_DEVICE, NO_DEVICE, NO_DEVICE, NO_DEVICE };
-    private final int[][] pad = new int[PADS][8];      // buttons, hat, lt, rt, lx, ly, rx, ry
+    // Unified single-player XInput state: Far Cry 2 only ever reads XInput slot 0.
+    // All physical/BT gamepads AND the virtual TouchPad are merged into slot 0 so no
+    // phantom Android sensor/device can steal slot 0 and BT + touch work seamlessly.
+    private final int[] touchState = new int[8];       // buttons, 0, lt, rt, lx, ly, rx, ry
+    private final android.util.SparseArray<int[]> physPads = new android.util.SparseArray<>();       // devId -> [btns, hat, lt, rt, lx, ly, rx, ry]
+    private final android.util.SparseArray<int[]> physDigTrig = new android.util.SparseArray<>();    // devId -> [digLt, digRt]
+    private int prevMergedButtons;
+    private boolean touchOverlayOverride;              // user toggled quick pad icon
+    private boolean touchOverlayUserState;
     private TouchPad touchPad;
     private TextSink textSink;
-    private TextView kbdButton;
+    private TextView kbdButton, padToggleButton;
     private static MainActivity current;
 
     @Override protected void onCreate(Bundle b) {
@@ -155,34 +159,67 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             return false;
         });
         frame.addView(sv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        // On-screen gamepad (setting "Touch-Steuerung"; automatic = when no controller is there)
-        touchPad = new TouchPad(this, (buttons, lt, rt, lx, ly, rx, ry) -> {
-            int slot = slotFor(TOUCH_DEVICE, true);
-            if (slot < 0) return;
-            int[] st = pad[slot];
-            st[0] = buttons; st[1] = 0; st[2] = lt; st[3] = rt; st[4] = lx; st[5] = ly; st[6] = rx; st[7] = ry;
-            sendPad(slot);
+        // On-screen FPS gamepad (setting "Touch controls"; automatic = when no controller is there)
+        touchPad = new TouchPad(this, new TouchPad.Listener() {
+            @Override public void onPad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry) {
+                touchState[0] = buttons; touchState[1] = 0; touchState[2] = lt; touchState[3] = rt;
+                touchState[4] = lx; touchState[5] = ly; touchState[6] = rx; touchState[7] = ry;
+                sendMergedPad();
+            }
+            @Override public void onTap(float nx, float ny) {
+                if (!started) return;
+                // Smart menu tap-through: move cursor -> short delay -> LMB down -> LMB up
+                ui.removeCallbacks(touchPress); ui.removeCallbacks(touchRelease);
+                touchX = nx; touchY = ny;
+                touchDown = false; touchUpPending = true;
+                nativeMouse(nx, ny, 0, 0);
+                ui.postDelayed(touchPress, 55);
+            }
         });
         touchPad.setVisibility(View.GONE);
         frame.addView(touchPad, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        // Soft keyboard for the game's text fields (profile name): a small button top-right.
+        // Soft keyboard + quick TouchPad toggle top-right.
         textSink = new TextSink(this, (vk, down) -> nativeKey(vk, down));
         frame.addView(textSink, new FrameLayout.LayoutParams(1, 1));
+        LinearLayout topTools = new LinearLayout(this);
+        topTools.setOrientation(LinearLayout.HORIZONTAL);
+        padToggleButton = new TextView(this);
+        padToggleButton.setText("\uD83C\uDFAE");
+        padToggleButton.setTextSize(20);
+        padToggleButton.setTextColor(Color.argb(175, 255, 255, 255));
+        padToggleButton.setPadding(22, 12, 16, 12);
+        padToggleButton.setOnClickListener(v -> {
+            touchOverlayOverride = true;
+            touchOverlayUserState = touchPad.getVisibility() != View.VISIBLE;
+            updateTouchPad();
+        });
+        padToggleButton.setVisibility(View.GONE);
+        topTools.addView(padToggleButton);
         kbdButton = new TextView(this);
         kbdButton.setText("\u2328");
         kbdButton.setTextSize(22);
         kbdButton.setTextColor(Color.argb(170, 255, 255, 255));
-        kbdButton.setPadding(28, 12, 28, 12);
+        kbdButton.setPadding(16, 12, 26, 12);
         kbdButton.setOnClickListener(v -> textSink.toggle());
         kbdButton.setVisibility(View.GONE);
-        frame.addView(kbdButton, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
+        topTools.addView(kbdButton);
+        frame.addView(topTools, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
         current = this;
         ((android.hardware.input.InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(
                 new android.hardware.input.InputManager.InputDeviceListener() {
-                    // the touch pad gives up its slot first, so a controller connected later takes over slot 0
-                    // (the one the game uses) instead of slot 1
-                    @Override public void onInputDeviceAdded(int id) { updateTouchPad(); if (started && isGamepad(InputDevice.getDevice(id))) { int s2 = slotFor(id, true); if (s2 >= 0) sendPad(s2); } }
-                    @Override public void onInputDeviceRemoved(int id) { releaseSlot(id); updateTouchPad(); }
+                    @Override public void onInputDeviceAdded(int id) {
+                        if (isGamepad(InputDevice.getDevice(id))) {
+                            Log.i(TAG, "gamepad added: " + InputDevice.getDevice(id));
+                            updateTouchPad();
+                            if (started) sendMergedPad();
+                        }
+                    }
+                    @Override public void onInputDeviceRemoved(int id) {
+                        physPads.remove(id);
+                        physDigTrig.remove(id);
+                        updateTouchPad();
+                        if (started) sendMergedPad();
+                    }
                     @Override public void onInputDeviceChanged(int id) { }
                 }, ui);
 
@@ -193,7 +230,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         root.setBackgroundColor(Color.rgb(4, 6, 10));
         root.setPadding(48, 36, 48, 24);
         TextView title = new TextView(this);
-        title.setText("ASSASSIN'S CREED · RECOMP");
+        title.setText("FAR CRY 2 · RECOMP");
         title.setTypeface(Typeface.create(Typeface.DEFAULT_BOLD, Typeface.BOLD_ITALIC));
         title.setTextColor(Launcher.ACCENT);
         title.setTextSize(22);
@@ -504,6 +541,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         started = true;
         launcher.root.setVisibility(View.GONE);
         kbdButton.setVisibility(View.VISIBLE);
+        padToggleButton.setVisibility(View.VISIBLE);
         overlay.setVisibility(View.VISIBLE);
         overlayPinned = overlayPinned || "1".equals(Launcher.get(prefs, "log"));
         // settings of the start screen; an "env" extra given at launch takes precedence
@@ -607,63 +645,88 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
         return 0;
     }
-    void sendPad(int slot) {
-        int[] st = pad[slot];
-        nativePad(slot, slotDevice[slot] != NO_DEVICE, st[0] | st[1], st[2], st[3], st[4], st[5], st[6], st[7]);
+    private int[] physPadFor(int devId) {
+        int[] st = physPads.get(devId);
+        if (st == null) { st = new int[8]; physPads.put(devId, st); }
+        return st;
+    }
+    private int[] physTrigFor(int devId) {
+        int[] t = physDigTrig.get(devId);
+        if (t == null) { t = new int[2]; physDigTrig.put(devId, t); }
+        return t;
+    }
+    /** Merge virtual TouchPad + all physical/BT gamepads into XInput slot 0 and mirror safe menu keys. */
+    void sendMergedPad() {
+        int buttons = touchState[0] | touchState[1];
+        int lt = touchState[2], rt = touchState[3];
+        int lx = touchState[4], ly = touchState[5], rx = touchState[6], ry = touchState[7];
+        long lMag = (long) lx * lx + (long) ly * ly;
+        long rMag = (long) rx * rx + (long) ry * ry;
+        for (int i = 0; i < physPads.size(); i++) {
+            int[] st = physPads.valueAt(i);
+            buttons |= st[0] | st[1];
+            if (st[2] > lt) lt = st[2];
+            if (st[3] > rt) rt = st[3];
+            long lm = (long) st[4] * st[4] + (long) st[5] * st[5];
+            if (lm > lMag) { lMag = lm; lx = st[4]; ly = st[5]; }
+            long rm = (long) st[6] * st[6] + (long) st[7] * st[7];
+            if (rm > rMag) { rMag = rm; rx = st[6]; ry = st[7]; }
+        }
+        // Always keep XInput slot 0 connected so Far Cry 2 accepts BT/touch input immediately.
+        nativePad(0, true, buttons, lt, rt, lx, ly, rx, ry);
+
+        // Far Cry 2 PC ignores XInput in intro & all menus (menus only listen to keyboard/mouse).
+        // Mirror conflict-free navigation keys on button edges so both BT gamepads and TouchPad
+        // navigate menus, confirm (A -> Enter), pause/go back (START -> Esc), and skip intro!
+        int changed = buttons ^ prevMergedButtons;
+        if (changed != 0) {
+            prevMergedButtons = buttons;
+            if ((changed & 0x0001) != 0) nativeKey(0x26, (buttons & 0x0001) != 0); // DPAD_UP -> VK_UP
+            if ((changed & 0x0002) != 0) nativeKey(0x28, (buttons & 0x0002) != 0); // DPAD_DOWN -> VK_DOWN
+            if ((changed & 0x0004) != 0) nativeKey(0x25, (buttons & 0x0004) != 0); // DPAD_LEFT -> VK_LEFT
+            if ((changed & 0x0008) != 0) nativeKey(0x27, (buttons & 0x0008) != 0); // DPAD_RIGHT -> VK_RIGHT
+            if ((changed & 0x1000) != 0) nativeKey(0x0D, (buttons & 0x1000) != 0); // A -> VK_RETURN (menu OK / intro skip; unused in 3D)
+            if ((changed & 0x0010) != 0) nativeKey(0x1B, (buttons & 0x0010) != 0); // START -> VK_ESCAPE (pause / menu back)
+        }
     }
     static boolean isGamepad(InputDevice d) {
         if (d == null || d.isVirtual()) return false;
         int src = d.getSources();
-        return (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-    }
-    /** The XInput slot of an input device (creating one if asked and a slot is free), or -1. */
-    int slotFor(int device, boolean create) {
-        // injected gamepad events (adb "input gamepad", accessibility tools) come from the
-        // virtual device: they act on the first controller
-        if (device == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) {
-            for (int i = 0; i < PADS; i++) if (slotDevice[i] != NO_DEVICE) return i;
+        if ((src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) return true;
+        if ((src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            // Avoid mistaking phone accelerometers, styluses, or fingerprint sensors for gamepads
+            boolean[] has = d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_1);
+            for (boolean b : has) if (b) return true;
         }
-        for (int i = 0; i < PADS; i++) if (slotDevice[i] == device) return i;
-        if (!create) return -1;
-        for (int i = 0; i < PADS; i++) if (slotDevice[i] == NO_DEVICE) {
-            slotDevice[i] = device; java.util.Arrays.fill(pad[i], 0);
-            Log.i(TAG, "controller " + i + " = " + (device == TOUCH_DEVICE ? "touch pad" : String.valueOf(InputDevice.getDevice(device))));
-            return i;
-        }
-        return -1;
-    }
-    void releaseSlot(int device) {
-        int i = slotFor(device, false);
-        if (i < 0) return;
-        java.util.Arrays.fill(pad[i], 0);
-        slotDevice[i] = NO_DEVICE;
-        if (started) sendPad(i);              // reports "disconnected"
+        return false;
     }
     boolean anyGamepad() {
         for (int id : InputDevice.getDeviceIds()) if (isGamepad(InputDevice.getDevice(id))) return true;
         return false;
     }
-    /** Slots for the controllers present at start: built-in ones first, then the others. */
+    /** Initializes XInput slot 0 and TouchPad visibility at game start. */
     void assignPads() {
-        java.util.List<InputDevice> devs = new java.util.ArrayList<>();
-        for (int id : InputDevice.getDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (isGamepad(d)) devs.add(d); }
-        devs.sort((a, b) -> Boolean.compare(a.isExternal(), b.isExternal()));
-        for (InputDevice d : devs) slotFor(d.getId(), true);
+        touchOverlayOverride = false;
         updateTouchPad();
-        for (int i = 0; i < PADS; i++) if (slotDevice[i] != NO_DEVICE) sendPad(i);
+        sendMergedPad();
     }
-    /** Shows the touch pad per the setting ("auto": only without a controller). */
+    /** Shows the touch pad per user toggle or setting ("auto": only without a physical controller). */
     void updateTouchPad() {
         String mode = Launcher.get(prefs, "touch");
-        boolean show = started && (mode.equals("on") || (mode.equals("auto") && !anyGamepad()));
+        boolean show = started && (touchOverlayOverride
+                ? touchOverlayUserState
+                : (mode.equals("on") || (mode.equals("auto") && !anyGamepad())));
         if (show && touchPad.getVisibility() != View.VISIBLE) {
             touchPad.setVisibility(View.VISIBLE);
-            int slot = slotFor(TOUCH_DEVICE, true);
-            if (slot >= 0) sendPad(slot);
         } else if (!show && touchPad.getVisibility() == View.VISIBLE) {
             touchPad.reset();
             touchPad.setVisibility(View.GONE);
-            releaseSlot(TOUCH_DEVICE);
+            java.util.Arrays.fill(touchState, 0);
+            if (started) sendMergedPad();
+        }
+        if (padToggleButton != null) {
+            padToggleButton.setAlpha(show ? 1.0f : 0.45f);
         }
     }
 
@@ -671,12 +734,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     @SuppressWarnings("deprecation")
     static void onRumble(int slot, int low, int high) {
         MainActivity a = current;
-        if (a == null || slot < 0 || slot >= PADS) return;
-        int dev = a.slotDevice[slot];
+        if (a == null || slot != 0) return;
         int amp = Math.min(255, Math.max(low, high) * 255 / 65535);
         android.os.Vibrator v = null;
-        if (dev != NO_DEVICE && dev != TOUCH_DEVICE) { InputDevice d = InputDevice.getDevice(dev); if (d != null && d.getVibrator().hasVibrator()) v = d.getVibrator(); }
-        if (v == null && (slot == 0 || dev == TOUCH_DEVICE)) v = (android.os.Vibrator) a.getSystemService(VIBRATOR_SERVICE);
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (isGamepad(d) && d.getVibrator().hasVibrator()) { v = d.getVibrator(); break; }
+        }
+        if (v == null) v = (android.os.Vibrator) a.getSystemService(VIBRATOR_SERVICE);
         if (v == null || !v.hasVibrator()) return;
         if (amp <= 0) { v.cancel(); return; }
         try { v.vibrate(android.os.VibrationEffect.createOneShot(1500, Math.max(1, amp))); }
@@ -700,25 +765,36 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             return super.dispatchKeyEvent(e);
         }
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        // Android Back button always sends Escape (pause / menu back) so players are never trapped in menus
+        if (code == KeyEvent.KEYCODE_BACK) {
+            if (e.getRepeatCount() == 0 || !down) nativeKey(0x1B, down);
+            return true;
+        }
         InputDevice dev = e.getDevice();
         int devSrc = (dev != null ? dev.getSources() : 0) | e.getSource();
         boolean fromPad = KeyEvent.isGamepadButton(code)
                 || (devSrc & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                || (devSrc & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-        int slot = fromPad ? slotFor(e.getDeviceId(), true) : -1;
-        if (slot >= 0) {
-            int[] st = pad[slot];
-            if (code == KeyEvent.KEYCODE_BUTTON_L2) { st[2] = down ? 255 : 0; sendPad(slot); return true; }
-            if (code == KeyEvent.KEYCODE_BUTTON_R2) { st[3] = down ? 255 : 0; sendPad(slot); return true; }
+                || (devSrc & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                || (devSrc & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;
+        if (fromPad) {
+            int devId = e.getDeviceId();
+            int[] st = physPadFor(devId);
+            int[] dt = physTrigFor(devId);
+            if (code == KeyEvent.KEYCODE_BUTTON_L2) {
+                dt[0] = down ? 255 : 0; st[2] = dt[0]; sendMergedPad(); return true;
+            }
+            if (code == KeyEvent.KEYCODE_BUTTON_R2) {
+                dt[1] = down ? 255 : 0; st[3] = dt[1]; sendMergedPad(); return true;
+            }
             int bit = xinputBit(code);
-            if (code == KeyEvent.KEYCODE_BACK) bit = 0x2000;       // Back acts as B
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER) bit = 0x1000;
             if (bit != 0) {
                 if (down) st[0] |= bit; else st[0] &= ~bit;
-                sendPad(slot);
+                sendMergedPad();
                 return true;
             }
         }
-        int vk = code == KeyEvent.KEYCODE_BACK ? 0x1B : windowsKey(code);
+        int vk = windowsKey(code);
         if (vk != 0) {
             if (e.getRepeatCount() == 0 || !down) nativeKey(vk, down);
             return true;
@@ -726,25 +802,65 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         return super.dispatchKeyEvent(e);
     }
 
-    static int axis(float v) { return Math.max(-32767, Math.min(32767, Math.round(v * 32767f))); }
+    static int axis(float v) {
+        if (Math.abs(v) < 0.12f) return 0;
+        return Math.max(-32767, Math.min(32767, Math.round(v * 32767f)));
+    }
+    static float normTrigger(InputDevice d, MotionEvent e, int axisId) {
+        InputDevice.MotionRange r = d != null ? d.getMotionRange(axisId) : null;
+        if (r == null) return 0f;
+        float v = e.getAxisValue(axisId);
+        if (r.getMin() < -0.5f) return Math.max(0f, Math.min(1f, (v + 1f) * 0.5f));
+        return Math.max(0f, Math.min(1f, v));
+    }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (!started) return super.dispatchGenericMotionEvent(e);   // start screen: the stick moves the focus
-        int slot = (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE
-                ? slotFor(e.getDeviceId(), true) : -1;
-        if (slot >= 0) {
-            int[] st = pad[slot];
+        int src = e.getSource();
+        boolean isJoy = (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                || (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (src & InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD;
+        if (isJoy && e.getAction() == MotionEvent.ACTION_MOVE) {
+            InputDevice dev = e.getDevice();
+            int devId = e.getDeviceId();
+            int[] st = physPadFor(devId);
+            int[] dt = physTrigFor(devId);
             st[4] = axis(e.getAxisValue(MotionEvent.AXIS_X));
             st[5] = axis(-e.getAxisValue(MotionEvent.AXIS_Y));
-            st[6] = axis(e.getAxisValue(MotionEvent.AXIS_Z));
-            st[7] = axis(-e.getAxisValue(MotionEvent.AXIS_RZ));
-            float lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
-            float rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
-            st[2] = Math.round(Math.max(0f, Math.min(1f, lt)) * 255f);
-            st[3] = Math.round(Math.max(0f, Math.min(1f, rt)) * 255f);
+
+            // Right stick + triggers: support both standard Android (Z/RZ + LTRIGGER/RTRIGGER)
+            // and BT controllers (Xbox/DualSense/8BitDo/HID) that map right stick to RX/RY.
+            boolean hasZ = dev != null && dev.getMotionRange(MotionEvent.AXIS_Z) != null;
+            boolean hasRZ = dev != null && dev.getMotionRange(MotionEvent.AXIS_RZ) != null;
+            boolean hasRX = dev != null && dev.getMotionRange(MotionEvent.AXIS_RX) != null;
+            boolean hasRY = dev != null && dev.getMotionRange(MotionEvent.AXIS_RY) != null;
+            boolean hasStdTrig = dev != null && (dev.getMotionRange(MotionEvent.AXIS_LTRIGGER) != null
+                    || dev.getMotionRange(MotionEvent.AXIS_RTRIGGER) != null
+                    || dev.getMotionRange(MotionEvent.AXIS_BRAKE) != null
+                    || dev.getMotionRange(MotionEvent.AXIS_GAS) != null);
+
+            float rxVal, ryVal, ltVal, rtVal;
+            if ((hasRX || hasRY) && (!(hasZ && hasRZ) || !hasStdTrig)) {
+                rxVal = e.getAxisValue(MotionEvent.AXIS_RX);
+                ryVal = e.getAxisValue(MotionEvent.AXIS_RY);
+                ltVal = hasStdTrig ? Math.max(normTrigger(dev, e, MotionEvent.AXIS_LTRIGGER), normTrigger(dev, e, MotionEvent.AXIS_BRAKE))
+                        : normTrigger(dev, e, MotionEvent.AXIS_Z);
+                rtVal = hasStdTrig ? Math.max(normTrigger(dev, e, MotionEvent.AXIS_RTRIGGER), normTrigger(dev, e, MotionEvent.AXIS_GAS))
+                        : normTrigger(dev, e, MotionEvent.AXIS_RZ);
+            } else {
+                rxVal = e.getAxisValue(MotionEvent.AXIS_Z);
+                ryVal = e.getAxisValue(MotionEvent.AXIS_RZ);
+                ltVal = Math.max(normTrigger(dev, e, MotionEvent.AXIS_LTRIGGER), normTrigger(dev, e, MotionEvent.AXIS_BRAKE));
+                rtVal = Math.max(normTrigger(dev, e, MotionEvent.AXIS_RTRIGGER), normTrigger(dev, e, MotionEvent.AXIS_GAS));
+            }
+            st[6] = axis(rxVal);
+            st[7] = axis(-ryVal);
+            st[2] = Math.max(dt[0], Math.round(ltVal * 255f));
+            st[3] = Math.max(dt[1], Math.round(rtVal * 255f));
+
             float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
             st[1] = (hy < -0.5f ? 0x0001 : 0) | (hy > 0.5f ? 0x0002 : 0) | (hx < -0.5f ? 0x0004 : 0) | (hx > 0.5f ? 0x0008 : 0);
-            sendPad(slot);
+            sendMergedPad();
             return true;
         }
         return super.dispatchGenericMotionEvent(e);

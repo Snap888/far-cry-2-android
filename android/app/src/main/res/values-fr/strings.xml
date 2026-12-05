@@ -44,8 +44,8 @@
     <string name="imp_wrong_exe">"Ce fichier bin/FarCry2.exe ne correspond pas à ce portage (attendu : version PC GOG 1.02, SHA-256 %1$s…, trouvé %2$s…)."</string>
     <string name="imp_incomplete">"Incomplet : Data_Win32/worlds/worlds.dat est manquant."</string>
     <string name="imp_done">"Données importées : %1$d fichiers, %2$.1f Go."</string>
-    <string name="touch_high">"HAUT"</string>
-    <string name="touch_lock">"CIBLE"</string>
+    <string name="touch_high">"TIR"</string>
+    <string name="touch_lock">"VISER"</string>
     <string name="app_subtitle_lazy">"Far Cry 2 (PC) · Android · Lazy JIT"</string>
     <string name="btn_clear_jit">"VIDER LE CACHE JIT"</string>
     <string name="btn_clear_jit_size">"VIDER LE CACHE JIT (%1$s)"</string>
