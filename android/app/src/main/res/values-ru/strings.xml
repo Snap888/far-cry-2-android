@@ -104,4 +104,11 @@
     <string name="driver_next_launch">Выбор драйвера применится при следующем запуске игры</string>
     <string name="driver_import_failed">Ошибка импорта драйвера: %1$s</string>
     <string name="driver_installed">Установлен: %1$s</string>
+    <string name="analog_movement_mode">Режим движения</string>
+    <string name="analog_movement_mode">Режим движения</string>
+    <string name="analog_camera_mode">Режим обзора камеры</string>
+    <string name="analog_mode_stick">Виртуальный левый стик</string>
+    <string name="analog_mode_wasd">Клавиши WASD</string>
+    <string name="analog_mode_right_stick">Виртуальный правый стик</string>
+    <string name="analog_mode_mouse">Мышиный обзор</string>
 </resources>
