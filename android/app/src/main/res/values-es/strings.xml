@@ -65,4 +65,7 @@
     <string name="touch_editor_saved">Diseño de controles guardado.</string>
     <string name="touch_editor_hint">Arrastra los botones para moverlos. Selecciona uno y cambia su tamaño.</string>
     <string name="touch_editor_hide">Ocultar menú (seguir editando)</string>
+    <string name="touch_editor_settings">Ajustes del elemento</string>
+    <string name="touch_editor_size">Tamaño del elemento</string>
+    <string name="touch_editor_opacity">Opacidad</string>
 </resources>
