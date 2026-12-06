@@ -94,4 +94,6 @@
     <string name="analog_stick_deadzone">Totzone des linken Sticks (%)</string>
     <string name="analog_camera_sensitivity">Kameraempfindlichkeit</string>
     <string name="analog_camera_deadzone">Kamera-Totzone (%)</string>
+    <string name="hud_battery_load">Akku-Strom / Last</string>
+    <string name="hud_current_value">Akkustrom: %1$s</string>
 </resources>
