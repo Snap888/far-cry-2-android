@@ -22,6 +22,11 @@ step "2/5 DXVK (Direct3D 9 -> Vulkan) for Android"
 $PY gfx/dxvk9/prepare.py third_party/dxvk-native work/dxvk9-source
 $PY gfx/dxvk9/shaders.py work/dxvk9-source
 
+step "2b/5 stage and compile-check official DXVK 2.6.2 Android candidate"
+sh tools/fetch_dxvk_262.sh "$ROOT/third_party/dxvk-2.6.2"
+$PY gfx/dxvk9-modern/prepare.py "$ROOT/third_party/dxvk-2.6.2" "$ROOT/work/dxvk9-262-source"
+$PY gfx/dxvk9-modern/shaders.py "$ROOT/work/dxvk9-262-source"
+
 step "3/5 Rust clean-room x86-32 -> ARM64 Cranelift Lazy JIT (libacjit.a)"
 export CARGO_HOME="${CARGO_HOME:-$ROOT/work/cargo}"
 export CARGO_TARGET_DIR="$ROOT/work/jit-target"
