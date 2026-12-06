@@ -64,4 +64,5 @@
     <string name="touch_editor_select_size">Seleziona prima un controllo sullo schermo.</string>
     <string name="touch_editor_saved">Disposizione dei controlli salvata.</string>
     <string name="touch_editor_hint">Trascina i pulsanti per spostarli. Selezionane uno per modificarne le dimensioni.</string>
+    <string name="touch_editor_hide">Nascondi menu (continua a modificare)</string>
 </resources>
