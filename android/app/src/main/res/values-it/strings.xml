@@ -110,4 +110,7 @@
     <string name="analog_mode_wasd">Tasti WASD</string>
     <string name="analog_mode_right_stick">Stick destro virtuale</string>
     <string name="analog_mode_mouse">Visuale con mouse</string>
+    <string name="touch_editor_behavior">Comportamento pulsante</string>
+    <string name="touch_editor_hold">Tenere premuto</string>
+    <string name="touch_editor_toggle">Attiva/disattiva al tocco</string>
 </resources>
