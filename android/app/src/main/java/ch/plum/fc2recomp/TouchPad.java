@@ -205,15 +205,13 @@ public class TouchPad extends View {
                     } else if (pid == camPointer) {
                         float dt = Math.max(6f, e.getEventTime() - camLast);
                         float rawDx = x - camX, rawDy = y - camY;
-                        float vx = rawDx / dt, vy = rawDy / dt;
-                        camDx = camDx * 0.45f + vx * 0.55f; camDy = camDy * 0.45f + vy * 0.55f;
+                        updateCameraVelocity(rawDx, rawDy, dt);
                         if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
                         camX = x; camY = y; camLast = e.getEventTime();
                     } else if (pid == fireAimPointer && camPointer < 0) {
                         float dt = Math.max(6f, e.getEventTime() - fireAimLast);
                         float rawDx = x - fireAimX, rawDy = y - fireAimY;
-                        float vx = rawDx / dt, vy = rawDy / dt;
-                        camDx = camDx * 0.45f + vx * 0.55f; camDy = camDy * 0.45f + vy * 0.55f;
+                        updateCameraVelocity(rawDx, rawDy, dt);
                         if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity,
                                 rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
                         fireAimX = x; fireAimY = y; fireAimLast = e.getEventTime();
@@ -432,6 +430,14 @@ public class TouchPad extends View {
         invalidate();
     }
 
+    private void updateCameraVelocity(float dx, float dy, float dtMs) {
+        float unitScale = aimAssistInput ? 1000f / Math.max(1f, getWidth()) : 1f;
+        float vx = dx / Math.max(6f, dtMs) * unitScale;
+        float vy = dy / Math.max(6f, dtMs) * unitScale;
+        camDx = camDx * 0.45f + vx * 0.55f;
+        camDy = camDy * 0.45f + vy * 0.55f;
+    }
+
     private static int clamp(float v) { return Math.max(-32767, Math.min(32767, Math.round(v))); }
 
     private void report() {
@@ -459,8 +465,20 @@ public class TouchPad extends View {
             float adjusted = speed <= dz ? 0f : speed - dz;
             float scale = speed > 0.0001f ? adjusted / speed * cameraSensitivity : 0f;
             if (cameraMode.equals("stick")) {
-                rx = clamp(camDx * scale / 0.85f * 32767f);
-                ry = clamp((cameraInvertY ? camDy : -camDy) * scale / 0.85f * 32767f);
+                if (aimAssistInput) {
+                    // Trackpad-style relative input: normalize finger velocity to screen widths/second,
+                    // apply a soft acceleration curve, then emit a temporary virtual XInput RX/RY axis.
+                    float dz = cameraDeadzone;
+                    float magnitude = Math.min(1f, Math.max(0f, speed - dz) * 1.35f);
+                    magnitude = (float) Math.pow(magnitude, 0.82f);
+                    magnitude = Math.min(1f, magnitude * cameraSensitivity);
+                    float trackpadScale = speed > 0.0001f ? magnitude / speed : 0f;
+                    rx = clamp(camDx * trackpadScale * 32767f);
+                    ry = clamp((cameraInvertY ? camDy : -camDy) * trackpadScale * 32767f);
+                } else {
+                    rx = clamp(camDx * scale / 0.85f * 32767f);
+                    ry = clamp((cameraInvertY ? camDy : -camDy) * scale / 0.85f * 32767f);
+                }
             }
         }
         if (movementMode.equals("wasd")) {
@@ -481,8 +499,10 @@ public class TouchPad extends View {
 
     private final Runnable decay = () -> {
         if (camPointer < 0 && fireAimPointer < 0) return;
-        camDx *= 0.55f; camDy *= 0.55f;
-        if (Math.abs(camDx) < 0.02f && Math.abs(camDy) < 0.02f) { camDx = camDy = 0; }
+        float damping = aimAssistInput ? 0.68f : 0.55f;
+        camDx *= damping; camDy *= damping;
+        float epsilon = aimAssistInput ? 0.008f : 0.02f;
+        if (Math.abs(camDx) < epsilon && Math.abs(camDy) < epsilon) { camDx = camDy = 0; }
         report();
     };
 
