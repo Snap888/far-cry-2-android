@@ -795,6 +795,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         camera.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[] { S.t(R.string.analog_mode_right_stick), S.t(R.string.analog_mode_mouse) }));
         camera.setSelection(touchPad.cameraMode().equals("mouse") ? 1 : 0); box.addView(camera);
+        android.widget.CheckBox invertY = new android.widget.CheckBox(this);
+        invertY.setText(R.string.analog_invert_camera_y);
+        invertY.setChecked(touchPad.cameraInvertY()); box.addView(invertY);
         new android.app.AlertDialog.Builder(this).setTitle(R.string.analog_settings).setView(box)
                 .setPositiveButton(R.string.btn_back, (d, w) -> {
                     touchPad.setAnalogSettings(
@@ -802,6 +805,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                         (cameraSens.getProgress() + (Integer) cameraSens.getTag()) / 100f, (cameraDz.getProgress() + (Integer) cameraDz.getTag()) / 100f);
                     touchPad.setControlModes(movement.getSelectedItemPosition() == 1 ? "wasd" : "stick",
                             camera.getSelectedItemPosition() == 1 ? "mouse" : "stick");
+                    touchPad.setCameraInvertY(invertY.isChecked());
                     cameraMouseInitialized = false;
                 })
                 .setNegativeButton(R.string.btn_cancel, null).show();
