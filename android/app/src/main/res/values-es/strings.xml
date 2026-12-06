@@ -52,4 +52,15 @@
     <string name="btn_copy_log">"COPIAR REGISTRO (100 LÍNEAS)"</string>
     <string name="jit_cleared">"Caché JIT borrada (%1$d archivo(s) eliminado(s))."</string>
     <string name="log_copied">"Últimas 100 líneas copiadas al portapapeles."</string>
+    <string name="touch_editor_title">Editor de controles táctiles</string>
+    <string name="touch_editor_add">Añadir botón</string>
+    <string name="touch_editor_delete">Eliminar seleccionado</string>
+    <string name="touch_editor_larger">Aumentar tamaño</string>
+    <string name="touch_editor_smaller">Reducir tamaño</string>
+    <string name="touch_editor_save">Guardar diseño</string>
+    <string name="touch_editor_done">Terminar edición</string>
+    <string name="touch_editor_limit">Se alcanzó el máximo de 32 controles.</string>
+    <string name="touch_editor_select_delete">Primero selecciona un control en la pantalla.</string>
+    <string name="touch_editor_select_size">Primero selecciona un control en la pantalla.</string>
+    <string name="touch_editor_saved">Diseño de controles guardado.</string>
 </resources>
