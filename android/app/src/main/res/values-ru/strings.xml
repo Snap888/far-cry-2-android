@@ -97,4 +97,11 @@
     <string name="analog_camera_deadzone">Мёртвая зона камеры (%)</string>
     <string name="hud_battery_load">Ток / нагрузка батареи</string>
     <string name="hud_current_value">Ток батареи: %1$s</string>
+    <string name="set_driver_manager">Менеджер драйверов Vulkan</string>
+    <string name="driver_manager_title">Менеджер драйверов Vulkan</string>
+    <string name="driver_import">Импортировать ZIP драйвера</string>
+    <string name="driver_remove">Удалить выбранный</string>
+    <string name="driver_next_launch">Выбор драйвера применится при следующем запуске игры</string>
+    <string name="driver_import_failed">Ошибка импорта драйвера: %1$s</string>
+    <string name="driver_installed">Установлен: %1$s</string>
 </resources>
