@@ -11,6 +11,7 @@ NDK=${ANDROID_NDK:-$SDK/ndk/27.3.13750724}
 CMAKE=${CMAKE:-$SDK/cmake/3.31.6/bin/cmake}
 NINJA=${NINJA:-$SDK/cmake/3.31.6/bin/ninja}
 JOBS=${JOBS:-$(nproc)}
+DXVK_BACKEND=${DXVK_BACKEND:-192}
 step() { echo; echo "=== $(date +%H:%M:%S) $*"; }
 
 mkdir -p work out
@@ -47,6 +48,7 @@ $CMAKE -S "$ROOT/android/native" -B "$BD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DAC_LAZY_JIT=ON \
   -DAC_BUILD_DXVK262=ON \
+  -DAC_DXVK_BACKEND="$DXVK_BACKEND" \
   -DAC_JIT_LIB="$JIT_LIB" \
   -DDXVK_SOURCE="$ROOT/work/dxvk9-source" \
   -DDXVK262_SOURCE="$ROOT/work/dxvk9-262-source"
