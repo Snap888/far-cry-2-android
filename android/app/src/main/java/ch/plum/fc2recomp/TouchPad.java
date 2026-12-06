@@ -252,8 +252,11 @@ public class TouchPad extends View {
     boolean addButton(String label, int bit) {
         if (btns.size() >= 32) return false;
         int color = bit == A ? GREEN : bit == B ? RED : bit == X ? BLUE : bit == Y ? YELLOW : bit == RT ? ORANGE : GREY;
-        Btn b = new Btn(label, bit, false, 0.5f, 0.5f, 0.06f, color);
-        b.nx = 0.5f; b.ny = 0.5f; b.nr = 0.06f;
+        int slot = btns.size() - 15;
+        float x = 0.44f + (slot % 4) * 0.095f;
+        float y = 0.48f + ((slot / 4) % 3) * 0.09f;
+        Btn b = new Btn(label, bit, false, x, y, 0.06f, color);
+        b.nx = x; b.ny = y; b.nr = 0.06f;
         b.cx = getWidth() * b.nx; b.cy = getHeight() * b.ny; b.r = getHeight() * b.nr;
         btns.add(b); selectedIndex = btns.size() - 1; invalidate(); return true;
     }
@@ -362,7 +365,7 @@ public class TouchPad extends View {
         }
         if (editMode) {
             text.setColor(Color.WHITE); text.setTextSize(Math.max(14f, h * 0.025f));
-            c.drawText("EDIT · drag to move · select then use size controls", getWidth() * 0.5f, h * 0.06f, text);
+            c.drawText(S.t(R.string.touch_editor_hint), getWidth() * 0.5f, h * 0.06f, text);
         }
         if (!editMode && stickPointer >= 0) {
             float r = stickRadius();
