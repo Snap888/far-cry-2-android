@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Russian translation of the launcher and touch controls. Keep resource names and format placeholders unchanged. -->
+<resources>
+    <string name="app_subtitle">"Far Cry 2 (PC) · Android · статическая рекомпиляция"</string>
+    <string name="app_subtitle_lazy">"Far Cry 2 (PC) · Android · Lazy JIT"</string>
+    <string name="btn_clear_jit">"ОЧИСТИТЬ КЭШ JIT"</string>
+    <string name="btn_clear_jit_size">"ОЧИСТИТЬ КЭШ JIT (%1$s)"</string>
+    <string name="btn_copy_log">"КОПИРОВАТЬ ЖУРНАЛ (100 СТРОК)"</string>
+    <string name="jit_cleared">"Кэш JIT очищен (удалено файлов: %1$d)."</string>
+    <string name="log_copied">"Последние 100 строк журнала скопированы."</string>
+    <string name="version">"Версия %1$s"</string>
+    <string name="status_ready">"Игровые данные готовы"</string>
+    <string name="status_none">"Игровые данные не найдены"</string>
+    <string name="status_importing">"Импорт игровых данных…"</string>
+    <string name="status_counting">"Подсчёт файлов…"</string>
+    <string name="status_import_failed">"Не удалось завершить импорт"</string>
+    <string name="import_eta">" · осталось %1$d:%2$02d"</string>
+    <string name="import_progress">"%1$.2f / %2$.2f ГБ · %3$.0f МБ/с%4$s\n%5$s"</string>
+    <string name="btn_play">"ЗАПУСТИТЬ"</string>
+    <string name="btn_import">"ИМПОРТИРОВАТЬ ИГРУ"</string>
+    <string name="btn_reimport">"ИМПОРТИРОВАТЬ ИГРУ ПОВТОРНО"</string>
+    <string name="btn_settings">"НАСТРОЙКИ"</string>
+    <string name="btn_quit">"ВЫХОД"</string>
+    <string name="btn_cancel">"ОТМЕНА"</string>
+    <string name="btn_back">"НАЗАД"</string>
+    <string name="import_info">"Выберите папку с установленной PC-версией Far Cry 2 (Director’s Cut, GOG 1.02; папка с bin/FarCry2.exe и файлами Data_Win32/*, например на SD-карте или в Загрузках) либо ZIP-архив этой папки. Будут скопированы только необходимые игре файлы (около 3,5 ГБ)."</string>
+    <string name="btn_pick_folder">"ВЫБРАТЬ ПАПКУ"</string>
+    <string name="btn_pick_zip">"ВЫБРАТЬ ZIP-АРХИВ"</string>
+    <string name="setting_line">"%1$s:  %2$s"</string>
+    <string name="set_lang">"Язык"</string>
+    <string name="set_fps">"Частота кадров"</string>
+    <string name="set_fps_vals">"60 fps (рекомендуется)|30 fps (экономия заряда)"</string>
+    <string name="set_touch">"Сенсорное управление"</string>
+    <string name="set_touch_vals">"автоматически (без контроллера)|всегда|выключено"</string>
+    <string name="set_log">"Журнал при запуске"</string>
+    <string name="set_log_vals">"выключен|показывать"</string>
+    <string name="set_driver">"Драйвер Vulkan"</string>
+    <string name="set_driver_vals">"Авто (Turnip)|Turnip|Системный"</string>
+    <string name="settings_note">"Язык меняет интерфейс стартового экрана, а также игровые тексты и субтитры, если выбранная локализация присутствует в установленных файлах игры. Озвучка использует аудиофайлы вашей копии игры. Графика, звук и управление настраиваются в игре (Главное меню → Настройки)."</string>
+    <string name="need_game">"Для игры нужна ваша собственная PC-версия Far Cry 2. Приложение не содержит игровых данных: один раз импортируйте папку с игрой, после чего запускайте её отсюда."</string>
+    <string name="checking">"Проверка…"</string>
+    <string name="ready_detail">"PC-версия 1.03 · %1$.1f ГБ"</string>
+    <string name="exe_wrong">"Версия bin/FarCry2.exe не соответствует ожидаемой. Импортируйте игру повторно."</string>
+    <string name="data_present">"Игровые данные найдены."</string>
+    <string name="no_picker">"Файловый менеджер недоступен: %1$s"</string>
+    <string name="imp_no_exe_dir">"В этой папке нет bin/FarCry2.exe. Выберите папку с установленной Far Cry 2."</string>
+    <string name="imp_no_exe_zip">"В ZIP-архиве нет bin/FarCry2.exe."</string>
+    <string name="imp_no_space">"Недостаточно свободного места: требуется около %1$.1f ГБ, доступно %2$.1f ГБ."</string>
+    <string name="imp_cancelled">"Импорт отменён."</string>
+    <string name="imp_failed">"Ошибка импорта: %1$s"</string>
+    <string name="imp_wrong_exe">"Файл bin/FarCry2.exe не подходит для этого порта (ожидается GOG PC 1.02, SHA-256 %1$s…, получен %2$s…)."</string>
+    <string name="imp_incomplete">"Неполная копия игры: отсутствует Data_Win32/worlds/worlds.dat."</string>
+    <string name="imp_done">"Игровые данные импортированы: файлов — %1$d, объём — %2$.1f ГБ."</string>
+    <string name="touch_high">"ОГОНЬ"</string>
+    <string name="touch_lock">"ПРИЦЕЛ"</string>
+</resources>
