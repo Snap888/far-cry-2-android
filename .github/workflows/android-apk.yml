@@ -2,7 +2,7 @@ name: Android APK (Lazy JIT)
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/dxvk-modern-backends-and-192-optimization]
   pull_request:
     branches: [main]
   workflow_dispatch:
