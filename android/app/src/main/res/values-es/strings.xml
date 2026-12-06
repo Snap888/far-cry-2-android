@@ -103,4 +103,11 @@
     <string name="driver_next_launch">La selección se aplicará al iniciar el juego</string>
     <string name="driver_import_failed">Error al importar el controlador: %1$s</string>
     <string name="driver_installed">Instalado: %1$s</string>
+    <string name="analog_movement_mode">Modo de movimiento</string>
+    <string name="analog_movement_mode">Modo de movimiento</string>
+    <string name="analog_camera_mode">Modo de cámara</string>
+    <string name="analog_mode_stick">Stick izquierdo virtual</string>
+    <string name="analog_mode_wasd">Teclas WASD</string>
+    <string name="analog_mode_right_stick">Stick derecho virtual</string>
+    <string name="analog_mode_mouse">Vista con ratón</string>
 </resources>
