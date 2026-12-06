@@ -34,11 +34,11 @@ public class TouchPad extends View {
     static final int DUP = 0x0001, DDOWN = 0x0002, DLEFT = 0x0004, DRIGHT = 0x0008,
             START = 0x0010, BACK = 0x0020, L3 = 0x0040, R3 = 0x0080,
             LB = 0x0100, RB = 0x0200, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
-    static final int LT = -1, RT = -2;
+    static final int LT = -1, RT = -2, STICK_L = -3, STICK_R = -4;
 
     /** A round button: centre and radius as fractions of the view height; x from the right edge when right=true. */
     static final class Btn {
-        String label; final int bit; final int color;
+        String label; int bit; final int color; float opacity = 0.42f;
         final boolean right; final float fx, fy, fr;
         float nx, ny, nr, cx, cy, r; int pointer = -1;
         Btn(String label, int bit, boolean right, float fx, float fy, float fr, int color) {
@@ -63,6 +63,7 @@ public class TouchPad extends View {
             new Btn("☰", START, true, 0.62f, 0.08f, 0.046f, GREY),
             new Btn("◫", BACK, false, 0.62f, 0.08f, 0.046f, GREY),
             new Btn("L3", L3, false, 0.14f, 0.48f, 0.050f, GREY),
+            new Btn("R3", R3, true, 0.62f, 0.28f, 0.050f, GREY),
             new Btn("▲", DUP, false, 0.22f, 0.12f, 0.048f, GREY),
             new Btn("▼", DDOWN, false, 0.22f, 0.32f, 0.048f, GREY),
             new Btn("◀", DLEFT, false, 0.11f, 0.22f, 0.048f, GREY),
@@ -146,6 +147,8 @@ public class TouchPad extends View {
                 Btn b = hit(x, y);
                 if (b != null && b.pointer < 0) {
                     b.pointer = id;
+                    if (b.bit == STICK_L && stickPointer < 0) { stickPointer = id; stickX0 = stickX = b.cx; stickY0 = stickY = b.cy; }
+                    if (b.bit == STICK_R && camPointer < 0) { camPointer = id; camX = b.cx; camY = b.cy; camDx = camDy = 0; camLast = e.getEventTime(); }
                     // Allow drag-to-aim while holding FIRE (RT) or AIM (LT) if camera isn't already held
                     if ((b.bit == RT || b.bit == LT) && camPointer < 0 && fireAimPointer < 0) {
                         fireAimPointer = id; fireAimX = x; fireAimY = y; fireAimLast = e.getEventTime();
@@ -255,7 +258,7 @@ public class TouchPad extends View {
         int slot = btns.size() - 15;
         float x = 0.44f + (slot % 4) * 0.095f;
         float y = 0.48f + ((slot / 4) % 3) * 0.09f;
-        Btn b = new Btn(label, bit, false, x, y, 0.06f, color);
+        Btn b = new Btn(label, bit, false, x, y, bit == STICK_L || bit == STICK_R ? 0.095f : 0.06f, color);
         b.nx = x; b.ny = y; b.nr = 0.06f;
         b.cx = getWidth() * b.nx; b.cy = getHeight() * b.ny; b.r = getHeight() * b.nr;
         btns.add(b); selectedIndex = btns.size() - 1; invalidate(); return true;
@@ -271,13 +274,31 @@ public class TouchPad extends View {
         b.nr = Math.max(0.025f, Math.min(0.16f, b.nr * factor));
         b.r = b.nr * getHeight(); invalidate(); return true;
     }
+    int selectedIndex() { return selectedIndex; }
+    String selectedLabel() { return selectedIndex >= 0 && selectedIndex < btns.size() ? btns.get(selectedIndex).label : null; }
+    int selectedBit() { return selectedIndex >= 0 && selectedIndex < btns.size() ? btns.get(selectedIndex).bit : A; }
+    float selectedSize() { return selectedIndex >= 0 && selectedIndex < btns.size() ? btns.get(selectedIndex).nr : 0.06f; }
+    float selectedOpacity() { return selectedIndex >= 0 && selectedIndex < btns.size() ? btns.get(selectedIndex).opacity : 0.42f; }
+    boolean setSelectedSize(float value) {
+        if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
+        Btn b = btns.get(selectedIndex); b.nr = Math.max(0.025f, Math.min(0.16f, value));
+        b.r = b.nr * getHeight(); invalidate(); return true;
+    }
+    boolean setSelectedOpacity(float value) {
+        if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
+        btns.get(selectedIndex).opacity = Math.max(0.08f, Math.min(1f, value)); invalidate(); return true;
+    }
+    boolean setSelectedAction(String label, int bit) {
+        if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
+        Btn b = btns.get(selectedIndex); b.label = label; b.bit = bit; invalidate(); return true;
+    }
     void saveLayout() {
         JSONArray a = new JSONArray();
         try {
             for (Btn b : btns) {
                 JSONObject o = new JSONObject();
                 o.put("label", b.label); o.put("bit", b.bit); o.put("color", b.color);
-                o.put("x", b.nx); o.put("y", b.ny); o.put("r", b.nr);
+                o.put("x", b.nx); o.put("y", b.ny); o.put("r", b.nr); o.put("opacity", b.opacity);
                 a.put(o);
             }
             layoutPrefs.edit().putString("touch_layout_v1", a.toString()).apply();
@@ -296,6 +317,7 @@ public class TouchPad extends View {
                 b.nx = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("x", 0.5)));
                 b.ny = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("y", 0.5)));
                 b.nr = Math.max(0.025f, Math.min(0.16f, (float)o.optDouble("r", 0.06)));
+                b.opacity = Math.max(0.08f, Math.min(1f, (float)o.optDouble("opacity", 0.42)));
                 btns.add(b);
             }
         } catch (Exception ex) { android.util.Log.e("TouchPad", "load layout", ex); }
@@ -317,7 +339,7 @@ public class TouchPad extends View {
             if (b.pointer < 0) continue;
             if (b.bit == LT) lt = 255;
             else if (b.bit == RT) rt = 255;
-            else buttons |= b.bit;
+            else if (b.bit != STICK_L && b.bit != STICK_R) buttons |= b.bit;
         }
         if (stickPointer >= 0) {
             float r = stickRadius(), dx = (stickX - stickX0) / r, dy = (stickY - stickY0) / r;
@@ -350,16 +372,16 @@ public class TouchPad extends View {
         for (int i = 0; i < btns.size(); i++) {
             Btn b = btns.get(i);
             boolean on = b.pointer >= 0;
-            fill.setColor(on ? Color.argb(165, Color.red(b.color), Color.green(b.color), Color.blue(b.color)) : Color.argb(46, 255, 255, 255));
+            fill.setColor(Color.argb(Math.round((on ? 0.88f : 0.58f) * b.opacity * 255f), Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
             c.drawCircle(b.cx, b.cy, b.r, fill);
-            ring.setColor(Color.argb(on ? 235 : 125, Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
+            ring.setColor(Color.argb(Math.round((on ? 0.98f : 0.78f) * b.opacity * 255f), Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
             c.drawCircle(b.cx, b.cy, b.r, ring);
             if (editMode && i == selectedIndex) {
                 ring.setColor(Color.WHITE); ring.setStrokeWidth(Math.max(3f, h * 0.006f));
                 c.drawCircle(b.cx, b.cy, b.r * 1.18f, ring);
                 ring.setStrokeWidth(Math.max(2f, h * 0.004f));
             }
-            text.setColor(Color.argb(on ? 255 : 210, 255, 255, 255));
+            text.setColor(Color.argb(Math.round((on ? 1f : 0.95f) * Math.max(0.55f, b.opacity) * 255f), 255, 255, 255));
             text.setTextSize(h * (b.label.length() > 2 ? 0.024f : 0.038f));
             c.drawText(b.label, b.cx, b.cy + text.getTextSize() * 0.36f, text);
         }
