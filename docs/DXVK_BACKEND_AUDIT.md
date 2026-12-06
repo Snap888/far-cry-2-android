@@ -200,3 +200,8 @@ The upstream 2.6.2 Meson file contains x86 SIMD flags, but adds only compiler-su
 5. Add a runtime/launcher backend selector only after both static targets can coexist without symbol collisions or duplicate global DXVK state.
 6. For 1.9.2b optimization, first capture the baseline and test `AC_VB_SHADOW=0`, `AC_FRAME_LOG=0`, and the existing pipeline-cache behavior independently. Then change one hot path per commit.
 
+
+
+## Source lineage clarification
+
+The current 1.9.2b dependency is not pinned from `doitsujin/dxvk`: `tools/fetch_deps.sh` clones `Joshua-Ashton/dxvk-native` tag `native-1.9.2b`, whose commit is checked by `prepare.py`. The modern candidates are official `doitsujin/dxvk` release tags (2.6.2 / 2.7.1 / 3.2), built in native mode. This is a source-lineage transition as well as a version update; compare against the current Native fork carefully and do not assume a direct Git commit-range diff is meaningful across the two repositories.
