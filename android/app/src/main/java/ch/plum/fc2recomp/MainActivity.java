@@ -644,7 +644,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     private boolean isSavName(String name) {
         return name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".sav")
-                && !name.contains("/") && !name.contains("\\\\") && !name.equals(".sav");
+                && !name.contains("/") && !name.contains("\\") && !name.equals(".sav");
     }
 
     private void importSaveUris(java.util.ArrayList<Uri> uris) {
