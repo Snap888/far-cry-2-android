@@ -507,9 +507,8 @@ public class TouchPad extends View {
                 rx = clamp(camDx * 32767f);
                 ry = clamp(camDy * 32767f);
             } else if (cameraMode.equals("stick")) {
-                    rx = clamp(camDx * scale / 0.85f * 32767f);
-                    ry = clamp((cameraInvertY ? camDy : -camDy) * scale / 0.85f * 32767f);
-                }
+                rx = clamp(camDx * scale / 0.85f * 32767f);
+                ry = clamp((cameraInvertY ? camDy : -camDy) * scale / 0.85f * 32767f);
             }
         }
         if (movementMode.equals("wasd")) {
