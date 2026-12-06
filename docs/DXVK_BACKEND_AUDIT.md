@@ -205,3 +205,40 @@ The upstream 2.6.2 Meson file contains x86 SIMD flags, but adds only compiler-su
 ## Source lineage clarification
 
 The current 1.9.2b dependency is not pinned from `doitsujin/dxvk`: `tools/fetch_deps.sh` clones `Joshua-Ashton/dxvk-native` tag `native-1.9.2b`, whose commit is checked by `prepare.py`. The modern candidates are official `doitsujin/dxvk` release tags (2.6.2 / 2.7.1 / 3.2), built in native mode. This is a source-lineage transition as well as a version update; compare against the current Native fork carefully and do not assume a direct Git commit-range diff is meaningful across the two repositories.
+
+
+## 2026-12-06 follow-up: user frame log and first code change
+
+### Frame-log interpretation
+
+Across the supplied capture:
+- Stable intervals are about 29–33 FPS with 23–32 D3D buffer locks/frame, 2.5–3.6 MiB copied out/frame, and 0.33–0.50 ms measured in the buffer-lock path.
+- Heavy intervals fall to about 16–25 FPS with 48–70 locks/frame, 5.1–7.8 MiB copied out/frame, and 0.83–1.35 ms measured in the buffer-lock path.
+- Present remains approximately 0.1 ms. The time measured as game+D3D rises from roughly 31–34 ms to 40–61 ms.
+- DirectSound reports more simultaneous voices during some of the worst intervals (up to 39). This is a correlation worth profiling, not proof that audio causes the frame-time increase.
+
+The measured lock path is material but cannot explain the full 20–30 ms frame-time increase. Do not expect a buffer-copy-only patch to restore 30 FPS by itself. The next useful instrumentation is per-D3D9-method CPU time and separate guest/game, bridge, audio-mixer and Vulkan-submit timing.
+
+### 1.9.2b shadow-buffer correctness fix
+
+The initial dynamic-buffer shadow allocation used zero-filled guest and mirror buffers. For a first lock without D3DLOCK_DISCARD, it returned the shadow without first copying the native buffer contents. A read/modify/write or partial lock could therefore observe zeros/stale data.
+
+Changed `gfx/d3d9/d3d9_locks.inc`:
+- Before exposing a non-DISCARD lock, copy any not-yet-valid 64-byte chunks in the locked range from the native buffer into both guest shadow and mirror.
+- Mark a chunk valid only when all 64 bytes were seeded; partial edge chunks remain eligible for a later full-range seed.
+- Keep DISCARD behavior unchanged: clear validity and write the new locked range back on unlock.
+- Do not overwrite already-valid guest shadow chunks on NOOVERWRITE/non-DISCARD locks.
+
+This is a correctness fix and may reduce unnecessary first-lock writeback. It is not yet a claimed FPS improvement. The current CI build is being used to compile-check it; device-side read/modify/write and NOOVERWRITE testing remains required.
+
+### DXVK 2.6.2 source staging and Android WSI port
+
+- Added `tools/fetch_dxvk_262.sh`: clones the official v2.6.2 tag with submodules and verifies commit `9d6f54a1ade20d1d27dd421024717a636f3d8c68`.
+- Added `gfx/dxvk9-modern/prepare.py`: stages an immutable copy separate from `work/dxvk9-source`.
+- Added `gfx/dxvk9-modern/android_wsi.cpp`: first WsiDriver adapter implementing Android surface creation, ANativeWindow lifetime, render-size geometry, monitor/display-mode stubs and host Xlib test support.
+- The 2.6.2 adapter is not yet linked into the app. It still needs the runtime-selected Vulkan loader bridge, source/build graph integration, shader generation, and an arm64 compile. The stable 1.9.2b target remains the only runtime backend.
+
+### CI state
+
+- Earlier baseline run #109 succeeded and produced an APK artifact.
+- Latest run #116 (commit `2240658171b314ef898750d501b9582f09a24cb8`) is currently compiling the branch including the 1.9.2b shadow-buffer change and the new isolated 2.6.2 staging/WSI files. This workflow does not yet compile the isolated 2.6.2 adapter because it is not connected to the build graph.
