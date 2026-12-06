@@ -125,7 +125,7 @@
     <string name="touch_editor_behavior">Comportamiento del botón</string>
     <string name="touch_editor_hold">Mantener al pulsar</string>
     <string name="touch_editor_toggle">Alternar al tocar</string>
-    <string name="analog_aim_assist_input">Usar entrada de mando para la asistencia de apuntado</string>
-    <string name="analog_aim_assist_note">La cámara se envía como stick derecho XInput virtual. La asistencia real depende del juego.</string>
+    <string name="analog_aim_assist_input">Cámara táctil (XInput / Aim Assist)</string>
+    <string name="analog_aim_assist_note">El movimiento del dedo se convierte en una señal acelerada del stick derecho virtual (RX/RY). Al detener el dedo, el stick vuelve al centro; el juego controla la asistencia de apuntado.</string>
     <string name="analog_invert_camera_y">Invertir eje Y de la cámara</string>
 </resources>
