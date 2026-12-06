@@ -118,7 +118,7 @@ public class TouchPad extends View {
         cameraDeadzone = layoutPrefs.getFloat("touch_camera_deadzone", 0.035f);
         movementMode = layoutPrefs.getString("touch_movement_mode", "stick");
         cameraMode = layoutPrefs.getString("touch_camera_mode", "stick");
-        aimAssistInput = layoutPrefs.getBoolean("touch_aim_assist_input", false);
+        aimAssistInput = layoutPrefs.getBoolean("touch_aim_assist_input", "stick".equals(cameraMode));
         if (aimAssistInput) cameraMode = "stick";
         cameraInvertY = layoutPrefs.getBoolean("touch_camera_invert_y", false);
         loadLayout();
