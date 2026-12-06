@@ -195,22 +195,6 @@ extern "C" HWND dxvk262AndroidGetWindowHandle() {
   return g_windowHandle;
 }
 
-// Compatibility exports consumed by the existing D3D9/JNI bridge when this backend is selected.
-extern "C" void dxvkAndroidSetInstanceProcAddr(void* entry) {
-  dxvk262AndroidSetInstanceProcAddr(entry);
-}
-extern "C" PFN_vkGetInstanceProcAddr dxvkAndroidGetInstanceProcAddr() {
-  return dxvk262AndroidGetInstanceProcAddr();
-}
-extern "C" void dxvkAndroidSetRenderSize(uint32_t width, uint32_t height) {
-  dxvk262AndroidSetRenderSize(width, height);
-}
-extern "C" HWND dxvkAndroidGetWindowHandle() {
-  return dxvk262AndroidGetWindowHandle();
-}
-extern "C" void dxvkAndroidSetWindow(ANativeWindow* window) {
-  dxvk262AndroidSetWindow(window);
-}
 
 extern "C" void dxvk262AndroidSetWindow(ANativeWindow* window) {
   std::lock_guard<std::mutex> lock(g_windowMutex);
@@ -237,4 +221,21 @@ extern "C" void dxvk262AndroidSetWindow(ANativeWindow* window) {
 #else
   g_windowHandle = window;
 #endif
+}
+
+// Compatibility exports consumed by the existing D3D9/JNI bridge when this backend is selected.
+extern "C" void dxvkAndroidSetInstanceProcAddr(void* entry) {
+  dxvk262AndroidSetInstanceProcAddr(entry);
+}
+extern "C" PFN_vkGetInstanceProcAddr dxvkAndroidGetInstanceProcAddr() {
+  return dxvk262AndroidGetInstanceProcAddr();
+}
+extern "C" void dxvkAndroidSetRenderSize(uint32_t width, uint32_t height) {
+  dxvk262AndroidSetRenderSize(width, height);
+}
+extern "C" HWND dxvkAndroidGetWindowHandle() {
+  return dxvk262AndroidGetWindowHandle();
+}
+extern "C" void dxvkAndroidSetWindow(ANativeWindow* window) {
+  dxvk262AndroidSetWindow(window);
 }
