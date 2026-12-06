@@ -112,4 +112,7 @@
     <string name="analog_mode_wasd">WASD keyboard</string>
     <string name="analog_mode_right_stick">Virtual right stick</string>
     <string name="analog_mode_mouse">Mouse look</string>
+    <string name="touch_editor_behavior">Button behavior</string>
+    <string name="touch_editor_hold">Hold while pressed</string>
+    <string name="touch_editor_toggle">Toggle on tap</string>
 </resources>
