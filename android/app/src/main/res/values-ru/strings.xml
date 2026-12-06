@@ -53,4 +53,15 @@
     <string name="imp_done">"Игровые данные импортированы: файлов — %1$d, объём — %2$.1f ГБ."</string>
     <string name="touch_high">"ОГОНЬ"</string>
     <string name="touch_lock">"ПРИЦЕЛ"</string>
+    <string name="touch_editor_title">Редактор сенсорного управления</string>
+    <string name="touch_editor_add">Добавить кнопку</string>
+    <string name="touch_editor_delete">Удалить выбранную</string>
+    <string name="touch_editor_larger">Увеличить размер</string>
+    <string name="touch_editor_smaller">Уменьшить размер</string>
+    <string name="touch_editor_save">Сохранить раскладку</string>
+    <string name="touch_editor_done">Завершить редактирование</string>
+    <string name="touch_editor_limit">Достигнут лимит в 32 элемента.</string>
+    <string name="touch_editor_select_delete">Сначала выберите элемент на экране.</string>
+    <string name="touch_editor_select_size">Сначала выберите элемент на экране.</string>
+    <string name="touch_editor_saved">Раскладка управления сохранена.</string>
 </resources>
