@@ -96,4 +96,11 @@
     <string name="analog_camera_deadzone">Zona muerta de cámara (%)</string>
     <string name="hud_battery_load">Corriente / carga de batería</string>
     <string name="hud_current_value">Corriente de batería: %1$s</string>
+    <string name="set_driver_manager">Administrador de controladores Vulkan</string>
+    <string name="driver_manager_title">Administrador de controladores Vulkan</string>
+    <string name="driver_import">Importar ZIP del controlador</string>
+    <string name="driver_remove">Eliminar seleccionado</string>
+    <string name="driver_next_launch">La selección se aplicará al iniciar el juego</string>
+    <string name="driver_import_failed">Error al importar el controlador: %1$s</string>
+    <string name="driver_installed">Instalado: %1$s</string>
 </resources>
