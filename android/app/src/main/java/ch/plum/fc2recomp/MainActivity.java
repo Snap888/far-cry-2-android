@@ -663,8 +663,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 Math.round(touchPad.cameraDeadzone() * 100));
         new android.app.AlertDialog.Builder(this).setTitle(R.string.analog_settings).setView(box)
                 .setPositiveButton(R.string.btn_back, (d, w) -> touchPad.setAnalogSettings(
-                        stickSens.getProgress() / 100f, stickDz.getProgress() / 100f,
-                        cameraSens.getProgress() / 100f, cameraDz.getProgress() / 100f))
+                        (stickSens.getProgress() + (Integer) stickSens.getTag()) / 100f, (stickDz.getProgress() + (Integer) stickDz.getTag()) / 100f,
+                        (cameraSens.getProgress() + (Integer) cameraSens.getTag()) / 100f, (cameraDz.getProgress() + (Integer) cameraDz.getTag()) / 100f))
                 .setNegativeButton(R.string.btn_cancel, null).show();
     }
 
@@ -672,23 +672,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         TextView label = new TextView(this); label.setText(S.t(labelRes)); parent.addView(label);
         android.widget.SeekBar bar = new android.widget.SeekBar(this);
         bar.setMax(max - min); bar.setProgress(Math.max(0, Math.min(max - min, value - min)));
-        parent.addView(bar); return new OffsetSeekBar(bar, min).bar;
-    }
-
-    // Wraps a SeekBar's displayed 0..range progress with its real minimum.
-    private static final class OffsetSeekBar {
-        final android.widget.SeekBar bar;
-        OffsetSeekBar(android.widget.SeekBar source, int min) {
-            bar = source;
-            if (min != 0) {
-                bar.setTag(min);
-                bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(android.widget.SeekBar b, int p, boolean user) { }
-                    public void onStartTrackingTouch(android.widget.SeekBar b) { }
-                    public void onStopTrackingTouch(android.widget.SeekBar b) { }
-                });
-            }
-        }
+        bar.setTag(min); parent.addView(bar); return bar;
     }
 
     private void updateHudMetrics() {
@@ -770,7 +754,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
     private String gpuLoad() {
         String[] paths = { "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "/sys/class/kgsl/kgsl-3d0/busy_percent",
-                "/sys/devices/platform/ kgsl-3d0.0/gpu_busy_percentage", "/sys/class/devfreq/*/load" };
+                "/sys/devices/platform/kgsl-3d0.0/gpu_busy_percentage", "/sys/class/devfreq/*/load" };
         for (String path : paths) {
             if (path.indexOf('*') >= 0) continue;
             String v = readSmall(new File(path)).trim();
@@ -780,7 +764,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
     private static String readSmall(File f) {
         try (BufferedReader br = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(f)))) {
-            return br.readLine() == null ? "" : br.readLine();
+            String line = br.readLine(); return line == null ? "" : line;
         } catch (Exception e) { return ""; }
     }
 
