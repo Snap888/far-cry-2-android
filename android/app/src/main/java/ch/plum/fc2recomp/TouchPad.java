@@ -41,6 +41,8 @@ public class TouchPad extends View {
     /** A round button: centre and radius as fractions of the view height; x from the right edge when right=true. */
     static final class Btn {
         String label; int bit; final int color; float opacity = 0.42f;
+        boolean toggleMode, latched;
+        boolean active(){ return pointer >= 0 || (toggleMode && latched); }
         final boolean right; final float fx, fy, fr;
         float nx, ny, nr, cx, cy, r; int pointer = -1;
         Btn(String label, int bit, boolean right, float fx, float fy, float fr, int color) {
@@ -157,6 +159,7 @@ public class TouchPad extends View {
                 float x = e.getX(idx), y = e.getY(idx);
                 Btn b = hit(x, y);
                 if (b != null && b.pointer < 0) {
+                    if (b.toggleMode) b.latched = !b.latched;
                     b.pointer = id;
                     if (b.bit == STICK_L && stickPointer < 0) { stickPointer = id; stickX0 = stickX = b.cx; stickY0 = stickY = b.cy; }
                     if (b.bit == STICK_R && camPointer < 0) { camPointer = id; camX = b.cx; camY = b.cy; camDx = camDy = 0; camLast = e.getEventTime(); }
@@ -307,6 +310,13 @@ public class TouchPad extends View {
         if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
         Btn b = btns.get(selectedIndex); b.label = label; b.bit = bit; invalidate(); return true;
     }
+    boolean selectedToggleMode(){ return selectedIndex >= 0 && selectedIndex < btns.size() && btns.get(selectedIndex).toggleMode; }
+    boolean setSelectedToggleMode(boolean enabled){
+        if(selectedIndex<0||selectedIndex>=btns.size())return false;
+        Btn b=btns.get(selectedIndex); b.toggleMode=enabled;
+        if(!enabled)b.latched=false;
+        report();invalidate();return true;
+    }
     void saveLayout() {
         JSONArray a = new JSONArray();
         try {
@@ -314,6 +324,7 @@ public class TouchPad extends View {
                 JSONObject o = new JSONObject();
                 o.put("label", b.label); o.put("bit", b.bit); o.put("color", b.color);
                 o.put("x", b.nx); o.put("y", b.ny); o.put("r", b.nr); o.put("opacity", b.opacity);
+                o.put("toggle", b.toggleMode);
                 a.put(o);
             }
             layoutPrefs.edit().putString("touch_layout_v1", a.toString()).apply();
@@ -333,6 +344,7 @@ public class TouchPad extends View {
                 b.ny = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("y", 0.5)));
                 b.nr = Math.max(0.025f, Math.min(0.16f, (float)o.optDouble("r", 0.06)));
                 b.opacity = Math.max(0.08f, Math.min(1f, (float)o.optDouble("opacity", 0.42)));
+                b.toggleMode = o.optBoolean("toggle", false);
                 btns.add(b);
             }
         } catch (Exception ex) { android.util.Log.e("TouchPad", "load layout", ex); }
@@ -379,7 +391,7 @@ public class TouchPad extends View {
     private void report() {
         int buttons = 0, lt = 0, rt = 0, lx = 0, ly = 0, rx = 0, ry = 0;
         for (Btn b : btns) {
-            if (b.pointer < 0) continue;
+            if (!b.active()) continue;
             if (b.bit == LT) lt = 255;
             else if (b.bit == RT) rt = 255;
             else if (b.bit != STICK_L && b.bit != STICK_R) buttons |= b.bit;
@@ -432,7 +444,7 @@ public class TouchPad extends View {
         float h = getHeight();
         for (int i = 0; i < btns.size(); i++) {
             Btn b = btns.get(i);
-            boolean on = b.pointer >= 0;
+            boolean on = b.active();
             fill.setColor(Color.argb(Math.round((on ? 0.88f : 0.58f) * b.opacity * 255f), Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
             c.drawCircle(b.cx, b.cy, b.r, fill);
             ring.setColor(Color.argb(Math.round((on ? 0.98f : 0.78f) * b.opacity * 255f), Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
