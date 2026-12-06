@@ -105,4 +105,11 @@
     <string name="driver_next_launch">Driver selection applies on next game launch</string>
     <string name="driver_import_failed">Driver import failed: %1$s</string>
     <string name="driver_installed">Installed: %1$s</string>
+    <string name="analog_movement_mode">Movement input mode</string>
+    <string name="analog_movement_mode">Movement input mode</string>
+    <string name="analog_camera_mode">Camera input mode</string>
+    <string name="analog_mode_stick">Virtual left stick</string>
+    <string name="analog_mode_wasd">WASD keyboard</string>
+    <string name="analog_mode_right_stick">Virtual right stick</string>
+    <string name="analog_mode_mouse">Mouse look</string>
 </resources>
