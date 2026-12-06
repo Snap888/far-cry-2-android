@@ -20,6 +20,7 @@ struct ANativeWindow { Display* display; Window window; uint32_t width, height; 
 #include <mutex>
 #include <vector>
 #include "src/wsi/wsi_platform.h"
+#include "src/wsi/wsi_edid.h"
 
 namespace {
 std::mutex g_windowMutex;
@@ -255,4 +256,12 @@ extern "C" HWND dxvkAndroidGetWindowHandle() {
 }
 extern "C" void dxvkAndroidSetWindow(ANativeWindow* window) {
   dxvk262AndroidSetWindow(window);
+}
+
+namespace dxvk::wsi {
+// Android Surface has no monitor EDID blob. Match the native WSI contract and
+// let DXVK's NormalizeDisplayMetadata apply its documented SDR/HDR defaults.
+std::optional<WsiDisplayMetadata> parseColorimetryInfo(const WsiEdidData&) {
+  return std::nullopt;
+}
 }
