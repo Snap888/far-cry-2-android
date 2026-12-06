@@ -705,7 +705,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         String d = Launcher.get(prefs, "driver");
         if ("turnip".equals(d)) return "Turnip";
         if ("system".equals(d)) return "System Vulkan";
-        return "Auto (" + (getString(R.string.hud_driver_auto)) + ")";
+        return getString(R.string.hud_driver_auto);
     }
     private String thermalTemp(String wanted) {
         try {
@@ -754,11 +754,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
     private String gpuLoad() {
         String[] paths = { "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "/sys/class/kgsl/kgsl-3d0/busy_percent",
-                "/sys/devices/platform/kgsl-3d0.0/gpu_busy_percentage", "/sys/class/devfreq/*/load" };
+                "/sys/devices/platform/kgsl-3d0.0/gpu_busy_percentage" };
         for (String path : paths) {
-            if (path.indexOf('*') >= 0) continue;
             String v = readSmall(new File(path)).trim();
             if (!v.isEmpty()) return v.endsWith("%") ? v : v + "%";
+        }
+        File devfreq = new File("/sys/class/devfreq");
+        File[] nodes = devfreq.listFiles();
+        if (nodes != null) for (File node : nodes) {
+            String name = node.getName().toLowerCase(java.util.Locale.ROOT);
+            String v = readSmall(new File(node, "load")).trim();
+            if (v.isEmpty()) v = readSmall(new File(node, "gpu_busy_percentage")).trim();
+            if (!v.isEmpty() && (name.contains("gpu") || name.contains("kgsl"))) return v.endsWith("%") ? v : v + "%";
         }
         return "N/A";
     }
