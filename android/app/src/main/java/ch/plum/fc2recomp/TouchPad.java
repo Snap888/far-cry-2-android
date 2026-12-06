@@ -1,6 +1,7 @@
 package ch.plum.fc2recomp;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -104,7 +105,9 @@ public class TouchPad extends View {
     private long fireAimLast;
 
     private float stickX0, stickY0, stickX, stickY, camX, camY;
-    private float camDx, camDy;                 // smoothed drag speed -> right stick
+    private float camDx, camDy;                 // right-stick look output
+    private float trackpadPendingX, trackpadPendingY;
+    private long trackpadLastNanos;
     private long camLast;
     private int lastButtons, lastLt, lastRt, lastLx, lastLy, lastRx, lastRy;
 
@@ -205,16 +208,29 @@ public class TouchPad extends View {
                     } else if (pid == camPointer) {
                         float dt = Math.max(6f, e.getEventTime() - camLast);
                         float rawDx = x - camX, rawDy = y - camY;
-                        updateCameraVelocity(rawDx, rawDy, dt);
-                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
-                        camX = x; camY = y; camLast = e.getEventTime();
+                        if (aimAssistInput && cameraMode.equals("stick")) {
+                            for (int h = 0; h < e.getHistorySize(); h++) addTrackpadLook(e.getHistoricalX(i, h), e.getHistoricalY(i, h));
+                            addTrackpadLook(x, y);
+                        } else {
+                            updateCameraVelocity(rawDx, rawDy, dt);
+                            if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
+                            camX = x; camY = y;
+                        }
+                        camLast = e.getEventTime();
                     } else if (pid == fireAimPointer && camPointer < 0) {
                         float dt = Math.max(6f, e.getEventTime() - fireAimLast);
                         float rawDx = x - fireAimX, rawDy = y - fireAimY;
-                        updateCameraVelocity(rawDx, rawDy, dt);
-                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity,
-                                rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
-                        fireAimX = x; fireAimY = y; fireAimLast = e.getEventTime();
+                        if (aimAssistInput && cameraMode.equals("stick")) {
+                            for (int h = 0; h < e.getHistorySize(); h++) addTrackpadLook(e.getHistoricalX(i, h), e.getHistoricalY(i, h));
+                            addTrackpadLook(x, y);
+                            fireAimX = x; fireAimY = y;
+                        } else {
+                            updateCameraVelocity(rawDx, rawDy, dt);
+                            if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity,
+                                    rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
+                            fireAimX = x; fireAimY = y;
+                        }
+                        fireAimLast = e.getEventTime();
                     }
                 }
                 break;
@@ -225,8 +241,8 @@ public class TouchPad extends View {
                 if (act == MotionEvent.ACTION_CANCEL) { reset(); break; }
                 if (id == pendingPointer) pendingPointer = -1;
                 if (id == stickPointer) stickPointer = -1;
-                if (id == camPointer) { camPointer = -1; camDx = camDy = 0; }
-                if (id == fireAimPointer) { fireAimPointer = -1; if (camPointer < 0) { camDx = camDy = 0; } }
+                if (id == camPointer) { camPointer = -1; if (!aimAssistInput) camDx = camDy = 0; }
+                if (id == fireAimPointer) { fireAimPointer = -1; if (camPointer < 0 && !aimAssistInput) camDx = camDy = 0; }
                 for (Btn b : btns) if (b.pointer == id) b.pointer = -1;
                 break;
         }
@@ -424,10 +440,25 @@ public class TouchPad extends View {
     void reset() {
         releaseWasd();
         stickPointer = camPointer = pendingPointer = fireAimPointer = -1;
-        camDx = camDy = 0;
+        camDx = camDy = trackpadPendingX = trackpadPendingY = 0f; trackpadLastNanos = 0;
+        removeCallbacks(decay);
         for (Btn b : btns) { b.pointer = -1; b.latched = false; }
         report();
         invalidate();
+    }
+
+    // Doom Mobile's right-stick fallback: each finger delta becomes a short 50 ms stick pulse.
+    // The total turn therefore follows finger travel, not Android's MotionEvent delivery rate.
+    private void addTrackpadLook(float x, float y) {
+        float density = getResources().getDisplayMetrics().density;
+        trackpadPendingX += (x - camX) / density * cameraSensitivity / 500f;
+        trackpadPendingY += (cameraInvertY ? (y - camY) : (camY - y)) / density * cameraSensitivity / 500f;
+        camX = x; camY = y;
+        if (trackpadLastNanos == 0) trackpadLastNanos = SystemClock.elapsedRealtimeNanos();
+        float vx = trackpadPendingX / 0.05f, vy = trackpadPendingY / 0.05f;
+        float magnitude = (float) Math.hypot(vx, vy);
+        if (magnitude > 1f) { vx /= magnitude; vy /= magnitude; }
+        camDx = vx; camDy = vy;
     }
 
     private void updateCameraVelocity(float dx, float dy, float dtMs) {
@@ -466,25 +497,16 @@ public class TouchPad extends View {
             }
             lx = clamp(dx * 32767f); ly = clamp(-dy * 32767f);
         }
-        if (camPointer >= 0 || fireAimPointer >= 0) {
+        if (camPointer >= 0 || fireAimPointer >= 0 || (aimAssistInput && (trackpadPendingX != 0f || trackpadPendingY != 0f))) {
             float speed = (float) Math.hypot(camDx, camDy);
             float dz = cameraDeadzone * 0.85f;
             float adjusted = speed <= dz ? 0f : speed - dz;
             float scale = speed > 0.0001f ? adjusted / speed * cameraSensitivity : 0f;
-            if (cameraMode.equals("stick")) {
-                if (aimAssistInput) {
-                    // Trackpad-style relative input: normalize finger velocity to screen widths/second,
-                    // apply a soft acceleration curve, then emit a temporary virtual XInput RX/RY axis.
-                    // Keep the virtual stick responsive to small, precise finger movements.
-                    // The regular camera deadzone is intentionally reduced for trackpad mode.
-                    float trackpadDeadzone = Math.min(0.01f, cameraDeadzone * 0.15f);
-                    float magnitude = Math.min(1f, Math.max(0f, speed - trackpadDeadzone) * 1.65f);
-                    magnitude = (float) Math.pow(magnitude, 0.90f);
-                    magnitude = Math.min(1f, magnitude * cameraSensitivity);
-                    float trackpadScale = speed > 0.0001f ? magnitude / speed : 0f;
-                    rx = clamp(camDx * trackpadScale * 32767f);
-                    ry = clamp((cameraInvertY ? camDy : -camDy) * trackpadScale * 32767f);
-                } else {
+            if (aimAssistInput) {
+                // Raw relative travel, played out over 50 ms as a virtual XInput right-stick pulse.
+                rx = clamp(camDx * 32767f);
+                ry = clamp(camDy * 32767f);
+            } else if (cameraMode.equals("stick")) {
                     rx = clamp(camDx * scale / 0.85f * 32767f);
                     ry = clamp((cameraInvertY ? camDy : -camDy) * scale / 0.85f * 32767f);
                 }
@@ -501,17 +523,33 @@ public class TouchPad extends View {
             listener.onPad(buttons, lt, rt, lx, ly, rx, ry);
         }
         // a camera drag that stops moving must stop turning: decay while the finger rests
-        if (cameraMode.equals("stick") && (camPointer >= 0 || fireAimPointer >= 0) && (camDx != 0 || camDy != 0)) {
+        if (cameraMode.equals("stick") && ((aimAssistInput && (trackpadPendingX != 0f || trackpadPendingY != 0f))
+                || (!aimAssistInput && (camPointer >= 0 || fireAimPointer >= 0) && (camDx != 0 || camDy != 0)))) {
             removeCallbacks(decay); postDelayed(decay, 16);
         }
     }
 
     private final Runnable decay = () -> {
-        if (camPointer < 0 && fireAimPointer < 0) return;
-        float damping = aimAssistInput ? 0.35f : 0.55f;
-        camDx *= damping; camDy *= damping;
-        float epsilon = aimAssistInput ? 0.01f : 0.02f;
-        if (Math.abs(camDx) < epsilon && Math.abs(camDy) < epsilon) { camDx = camDy = 0; }
+        if (aimAssistInput) {
+            long now = SystemClock.elapsedRealtimeNanos();
+            float dt = trackpadLastNanos == 0 ? 0f : Math.min(0.1f, (now - trackpadLastNanos) * 1.0e-9f);
+            trackpadLastNanos = now;
+            float oldX = trackpadPendingX, oldY = trackpadPendingY;
+            trackpadPendingX -= camDx * dt; trackpadPendingY -= camDy * dt;
+            if (trackpadPendingX * oldX <= 0f) trackpadPendingX = 0f;
+            if (trackpadPendingY * oldY <= 0f) trackpadPendingY = 0f;
+            float vx = trackpadPendingX / 0.05f, vy = trackpadPendingY / 0.05f;
+            float magnitude = (float) Math.hypot(vx, vy);
+            if (magnitude > 1f) { vx /= magnitude; vy /= magnitude; }
+            camDx = vx; camDy = vy;
+            if (Math.abs(trackpadPendingX) < 1.0e-5f && Math.abs(trackpadPendingY) < 1.0e-5f) {
+                trackpadPendingX = trackpadPendingY = camDx = camDy = 0f; trackpadLastNanos = 0;
+            }
+        } else {
+            if (camPointer < 0 && fireAimPointer < 0) return;
+            camDx *= 0.55f; camDy *= 0.55f;
+            if (Math.abs(camDx) < 0.02f && Math.abs(camDy) < 0.02f) camDx = camDy = 0;
+        }
         report();
     };
 
