@@ -52,4 +52,15 @@
     <string name="imp_done">"Spieldaten importiert: %1$d Dateien, %2$.1f GB."</string>
     <string name="touch_high">"FEUER"</string>
     <string name="touch_lock">"ZIELEN"</string>
+    <string name="touch_editor_title">Touch-Steuerung bearbeiten</string>
+    <string name="touch_editor_add">Taste hinzufügen</string>
+    <string name="touch_editor_delete">Ausgewählte löschen</string>
+    <string name="touch_editor_larger">Größe vergrößern</string>
+    <string name="touch_editor_smaller">Größe verkleinern</string>
+    <string name="touch_editor_save">Layout speichern</string>
+    <string name="touch_editor_done">Bearbeitung beenden</string>
+    <string name="touch_editor_limit">Maximal 32 Steuerelemente.</string>
+    <string name="touch_editor_select_delete">Wähle zuerst ein Steuerelement auf dem Bildschirm.</string>
+    <string name="touch_editor_select_size">Wähle zuerst ein Steuerelement auf dem Bildschirm.</string>
+    <string name="touch_editor_saved">Steuerungslayout gespeichert.</string>
 </resources>
