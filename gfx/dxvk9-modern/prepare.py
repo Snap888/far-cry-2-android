@@ -60,21 +60,30 @@ replace(
     "#if defined(DXVK_WSI_WIN32)\n        hint = \"Win32\";\n"
     "#elif defined(DXVK_WSI_ANDROID)\n        hint = \"Android\";\n#else",
 )
+nl = chr(10)
 replace(
     "src/vulkan/vulkan_loader.cpp",
-    '#include "vulkan_loader.h"\\n',
-    '#include "vulkan_loader.h"\\n'
-    '#ifdef __ANDROID__\\nextern "C" PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr();\\n#endif\\n',
+    '#include "vulkan_loader.h"',
+    '#include "vulkan_loader.h"' + nl
+    + '#ifdef __ANDROID__' + nl
+    + 'extern "C" PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr();' + nl
+    + '#endif',
 )
-replace(
-    "src/vulkan/vulkan_loader.cpp",
-    "  LibraryLoader::LibraryLoader() {\\n    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();\\n  }",
-    "  LibraryLoader::LibraryLoader() {\\n#ifdef __ANDROID__\\n"
-    "    m_getInstanceProcAddr = dxvk262AndroidGetInstanceProcAddr();\\n"
-    "#else\\n"
-    "    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();\\n"
-    "#endif\\n  }",
+old_loader = (
+    "  LibraryLoader::LibraryLoader() {" + nl
+    + "    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();" + nl
+    + "  }"
 )
+new_loader = (
+    "  LibraryLoader::LibraryLoader() {" + nl
+    + "#ifdef __ANDROID__" + nl
+    + "    m_getInstanceProcAddr = dxvk262AndroidGetInstanceProcAddr();" + nl
+    + "#else" + nl
+    + "    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();" + nl
+    + "#endif" + nl
+    + "  }"
+)
+replace("src/vulkan/vulkan_loader.cpp", old_loader, new_loader)
 (args.output / "ANDROID_PREPARE_SHA256").write_text(
-    hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\\n"
+    hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + chr(10)
 )
