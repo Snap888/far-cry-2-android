@@ -125,5 +125,7 @@
     <string name="touch_editor_behavior">Tastenverhalten</string>
     <string name="touch_editor_hold">Beim Drücken halten</string>
     <string name="touch_editor_toggle">Bei jedem Tippen umschalten</string>
+    <string name="analog_aim_assist_input">Gamepad-Eingabe für Zielhilfe verwenden</string>
+    <string name="analog_aim_assist_note">Die Kamera wird als virtueller rechter XInput-Stick gesendet. Die eigentliche Zielhilfe wird vom Spiel gesteuert.</string>
     <string name="analog_invert_camera_y">Kamera-Y-Achse umkehren</string>
 </resources>
