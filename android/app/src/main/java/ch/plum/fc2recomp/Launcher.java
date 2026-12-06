@@ -270,7 +270,9 @@ final class Launcher {
                 String cur = get(prefs, key);
                 int i = 0; for (int k = 0; k < vals.length; k++) if (vals[k].equals(cur)) i = k;
                 String next = vals[(i + 1) % vals.length];
-                prefs.edit().putString(key, next).apply();
+                SharedPreferences.Editor edit = prefs.edit().putString(key, next);
+                if (key.equals("driver")) edit.remove("custom_driver_id");
+                edit.apply();
                 if (key.equals("lang")) act.onLanguageChanged(next);
                 else refresh.run();
             });
