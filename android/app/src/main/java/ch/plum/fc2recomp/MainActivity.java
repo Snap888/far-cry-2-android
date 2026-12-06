@@ -232,6 +232,40 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
         hudLp.leftMargin = 12; hudLp.topMargin = 12;
         frame.addView(hudView, hudLp);
+        final boolean[] hudPositionRestored = { false };
+        frame.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (!hudPositionRestored[0] && right > left && bottom > top) {
+                hudPositionRestored[0] = true;
+                restoreHudPosition(frame);
+            }
+        });
+        hudView.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                v.setTag(new float[] { event.getRawX(), event.getRawY(),
+                        ((FrameLayout.LayoutParams) v.getLayoutParams()).leftMargin,
+                        ((FrameLayout.LayoutParams) v.getLayoutParams()).topMargin });
+                return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                Object tag = v.getTag();
+                if (!(tag instanceof float[])) return true;
+                float[] start = (float[]) tag;
+                FrameLayout parent = (FrameLayout) v.getParent();
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
+                int maxX = Math.max(0, parent.getWidth() - v.getWidth());
+                int maxY = Math.max(0, parent.getHeight() - v.getHeight());
+                lp.leftMargin = Math.max(0, Math.min(maxX, Math.round(start[2] + event.getRawX() - start[0])));
+                lp.topMargin = Math.max(0, Math.min(maxY, Math.round(start[3] + event.getRawY() - start[1])));
+                v.setLayoutParams(lp);
+                return true;
+            }
+            if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                persistHudPosition((FrameLayout) v.getParent(), v);
+                v.setTag(null);
+                return true;
+            }
+            return true;
+        });
         current = this;
         ((android.hardware.input.InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(
                 new android.hardware.input.InputManager.InputDeviceListener() {
@@ -675,6 +709,31 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         android.widget.SeekBar bar = new android.widget.SeekBar(this);
         bar.setMax(max - min); bar.setProgress(Math.max(0, Math.min(max - min, value - min)));
         bar.setTag(min); parent.addView(bar); return bar;
+    }
+
+    private void restoreHudPosition(FrameLayout parent) {
+        if (hudView == null) return;
+        float x = prefs.getFloat("hud_position_x", 0.01f);
+        float y = prefs.getFloat("hud_position_y", 0.01f);
+        hudView.post(() -> {
+            int maxX = Math.max(0, parent.getWidth() - hudView.getWidth());
+            int maxY = Math.max(0, parent.getHeight() - hudView.getHeight());
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) hudView.getLayoutParams();
+            lp.gravity = Gravity.TOP | Gravity.START;
+            lp.leftMargin = Math.round(Math.max(0f, Math.min(1f, x)) * maxX);
+            lp.topMargin = Math.round(Math.max(0f, Math.min(1f, y)) * maxY);
+            hudView.setLayoutParams(lp);
+        });
+    }
+
+    private void persistHudPosition(FrameLayout parent, View view) {
+        int maxX = Math.max(0, parent.getWidth() - view.getWidth());
+        int maxY = Math.max(0, parent.getHeight() - view.getHeight());
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        prefs.edit()
+                .putFloat("hud_position_x", maxX == 0 ? 0f : lp.leftMargin / (float) maxX)
+                .putFloat("hud_position_y", maxY == 0 ? 0f : lp.topMargin / (float) maxY)
+                .apply();
     }
 
     private void updateHudMetrics() {
