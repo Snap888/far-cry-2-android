@@ -96,4 +96,6 @@
     <string name="analog_stick_deadzone">Left stick dead zone (%)</string>
     <string name="analog_camera_sensitivity">Camera sensitivity</string>
     <string name="analog_camera_deadzone">Camera dead zone (%)</string>
+    <string name="hud_battery_load">Battery current / load</string>
+    <string name="hud_current_value">Battery current: %1$s</string>
 </resources>
