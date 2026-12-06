@@ -126,7 +126,7 @@
     <string name="touch_editor_behavior">Режим кнопки</string>
     <string name="touch_editor_hold">Удерживать при нажатии</string>
     <string name="touch_editor_toggle">Переключать нажатием</string>
-    <string name="analog_aim_assist_input">Использовать ввод для геймпадного ассистента прицеливания</string>
-    <string name="analog_aim_assist_note">Передаёт обзор как виртуальный правый стик XInput. Фактическую работу ассистента определяет сама игра.</string>
+    <string name="analog_aim_assist_input">Сенсорная панель камеры (XInput / Aim Assist)</string>
+    <string name="analog_aim_assist_note">Движение пальца преобразуется в ускоренный сигнал виртуального правого стика (RX/RY). При остановке пальца стик возвращается в центр; включение штатного ассистента зависит от игры.</string>
     <string name="analog_invert_camera_y">Инвертировать ось Y камеры</string>
 </resources>
