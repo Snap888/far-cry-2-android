@@ -98,4 +98,11 @@
     <string name="analog_camera_deadzone">Camera dead zone (%)</string>
     <string name="hud_battery_load">Battery current / load</string>
     <string name="hud_current_value">Battery current: %1$s</string>
+    <string name="set_driver_manager">Vulkan Driver Manager</string>
+    <string name="driver_manager_title">Vulkan Driver Manager</string>
+    <string name="driver_import">Import driver ZIP</string>
+    <string name="driver_remove">Remove selected</string>
+    <string name="driver_next_launch">Driver selection applies on next game launch</string>
+    <string name="driver_import_failed">Driver import failed: %1$s</string>
+    <string name="driver_installed">Installed: %1$s</string>
 </resources>
