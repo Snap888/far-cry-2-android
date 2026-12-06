@@ -31,8 +31,16 @@ uintptr_t g_windowGeneration = 0x1000;
 HMONITOR monitorHandle() { return reinterpret_cast<HMONITOR>(uintptr_t{1}); }
 }
 
-extern "C" void dxvkAndroidSetInstanceProcAddr(PFN_vkGetInstanceProcAddr entry);
-extern "C" PFN_vkGetInstanceProcAddr dxvkAndroidGetInstanceProcAddr();
+namespace {
+std::atomic<PFN_vkGetInstanceProcAddr> g_selectedVkProc{nullptr};
+}
+extern "C" void dxvk262AndroidSetInstanceProcAddr(void* entry) {
+  g_selectedVkProc.store(reinterpret_cast<PFN_vkGetInstanceProcAddr>(entry));
+}
+extern "C" PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr() {
+  auto entry = g_selectedVkProc.load();
+  return entry ? entry : vkGetInstanceProcAddr;
+}
 extern "C" void dxvkAndroidSetRenderSize(uint32_t width, uint32_t height);
 extern "C" HWND dxvkAndroidGetWindowHandle();
 extern "C" void dxvkAndroidSetWindow(ANativeWindow* window);
