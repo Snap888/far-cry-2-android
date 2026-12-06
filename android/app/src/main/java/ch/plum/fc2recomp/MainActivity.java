@@ -75,7 +75,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private Launcher launcher;
     private SharedPreferences prefs;
     private volatile GameImporter importer;
-    static final int REQ_TREE = 11, REQ_ZIP = 12;
+    static final int REQ_TREE = 11, REQ_ZIP = 12; static final int REQ_DRIVER_ZIP = 13;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static boolean started;      // the game runs once per process, whatever happens to the activity
     private boolean surfaceReady, startPending, overlayPinned, resumed;
@@ -345,6 +345,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("FC2Recomp log", tail));
                 launcher.setStatusNotice(S.t(R.string.log_copied));
             }
+            @Override public void manageDrivers() { showDriverManager(); }
             @Override public void quit() { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -543,8 +544,72 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/octet-stream" });
         try { startActivityForResult(i, REQ_ZIP); } catch (Exception e) { launcher.importFinished(false, S.f(R.string.no_picker, e.getMessage())); }
     }
+
+    private void pickDriverZip() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/zip");
+        try { startActivityForResult(i, REQ_DRIVER_ZIP); }
+        catch (Exception e) { android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show(); }
+    }
+
+    private void importDriverPackage(Uri uri) {
+        new Thread(() -> {
+            try {
+                DriverPackages.Driver driver = DriverPackages.importZip(getContentResolver(), uri, getFilesDir());
+                ui.post(() -> {
+                    prefs.edit().putString("custom_driver_id", driver.id).putString("driver", "turnip").apply();
+                    android.widget.Toast.makeText(this, "Installed: " + driver.label(), android.widget.Toast.LENGTH_LONG).show();
+                    showDriverManager();
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "driver import failed", e);
+                ui.post(() -> android.widget.Toast.makeText(this, "Driver import failed: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show());
+            }
+        }, "driver-import").start();
+    }
+
+    private void showDriverManager() {
+        java.util.List<DriverPackages.Driver> drivers = DriverPackages.list(getFilesDir());
+        String selected = prefs.getString("custom_driver_id", "");
+        java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        labels.add("System Vulkan");
+        labels.add("Bundled Turnip");
+        int checked = "system".equals(Launcher.get(prefs, "driver")) ? 0 : 1;
+        for (DriverPackages.Driver driver : drivers) {
+            labels.add(driver.label());
+            if (driver.id.equals(selected)) checked = labels.size() - 1;
+        }
+        String[] items = labels.toArray(new String[0]);
+        new android.app.AlertDialog.Builder(this).setTitle("Vulkan Driver Manager")
+            .setSingleChoiceItems(items, checked, (dialog, which) -> {
+                if (which == 0) {
+                    prefs.edit().putString("driver", "system").remove("custom_driver_id").apply();
+                } else if (which == 1) {
+                    prefs.edit().putString("driver", "turnip").remove("custom_driver_id").apply();
+                } else {
+                    prefs.edit().putString("driver", "turnip").putString("custom_driver_id", drivers.get(which - 2).id).apply();
+                }
+                dialog.dismiss();
+                android.widget.Toast.makeText(this, "Driver selection applies on next game launch", android.widget.Toast.LENGTH_SHORT).show();
+            })
+            .setNeutralButton("Import ZIP", (dialog, which) -> pickDriverZip())
+            .setNegativeButton("Remove selected", (dialog, which) -> {
+                String id = prefs.getString("custom_driver_id", "");
+                if (!id.isEmpty() && DriverPackages.delete(getFilesDir(), id)) {
+                    prefs.edit().remove("custom_driver_id").putString("driver", "auto").apply();
+                }
+                showDriverManager();
+            })
+            .setPositiveButton(R.string.btn_back, null).show();
+    }
+
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_DRIVER_ZIP) {
+            if (res == RESULT_OK && data != null && data.getData() != null) importDriverPackage(data.getData());
+            return;
+        }
         if (res != RESULT_OK || data == null || data.getData() == null) { launcher.showImport(); return; }
         Uri uri = data.getData();
         long zipSize = -1;
@@ -617,7 +682,19 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         requestRefreshRate(surfaceHolderSurface());
         if (thermalCapFps > 0) nativeSetMaxFps(thermalCapFps);
         if (!envs.contains(";AC_LANGUAGE=")) nativeSetEnv("AC_LANGUAGE", Launcher.get(prefs, "lang"));
-        if (!envs.contains(";AC_VK_DRIVER=")) nativeSetEnv("AC_VK_DRIVER", Launcher.get(prefs, "driver"));
+        String customDriverId = prefs.getString("custom_driver_id", "");
+        DriverPackages.Driver customDriver = DriverPackages.selected(getFilesDir(), customDriverId);
+        if (customDriver != null) {
+            File customDir = new File(DriverPackages.root(getFilesDir()), customDriver.id);
+            nativeSetEnv("AC_VK_DRIVER_DIR", customDir.getAbsolutePath());
+            nativeSetEnv("AC_VK_DRIVER_LIB", customDriver.library);
+            nativeSetEnv("AC_VK_DRIVER_NAME", customDriver.label());
+        } else {
+            nativeSetEnv("AC_VK_DRIVER_DIR", "");
+            nativeSetEnv("AC_VK_DRIVER_LIB", "");
+            nativeSetEnv("AC_VK_DRIVER_NAME", "");
+            if (!envs.contains(";AC_VK_DRIVER=")) nativeSetEnv("AC_VK_DRIVER", Launcher.get(prefs, "driver"));
+        }
         File user = userDir();
         File temp = new File(getCacheDir(), "temp");
         user.mkdirs(); temp.mkdirs();
