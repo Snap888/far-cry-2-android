@@ -102,6 +102,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private TouchPad touchPad;
     private TextSink textSink;
     private TextView kbdButton, padToggleButton, editControlsButton;
+    private boolean editorPadWasVisible;
     private static MainActivity current;
 
     @Override protected void onCreate(Bundle b) {
@@ -722,6 +723,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
     private void showTouchEditor() {
         if (touchPad == null) return;
+        if (!touchPad.isEditMode()) editorPadWasVisible = touchPad.getVisibility() == View.VISIBLE;
+        touchPad.setVisibility(View.VISIBLE);
         touchPad.setEditMode(true);
         final String[] actions = {
                 S.t(R.string.touch_editor_add), S.t(R.string.touch_editor_delete),
@@ -766,8 +769,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     } else {
                         touchPad.saveLayout();
                         touchPad.setEditMode(false);
+                        if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
                     }
-                }).setOnCancelListener(d -> { touchPad.saveLayout(); touchPad.setEditMode(false); })
+                }).setOnCancelListener(d -> {
+                    touchPad.saveLayout(); touchPad.setEditMode(false);
+                    if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
+                })
                 .show();
     }
 
