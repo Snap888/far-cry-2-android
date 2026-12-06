@@ -97,7 +97,10 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
         const char* customName = std::getenv("AC_VK_DRIVER_NAME");
         g_loadedDriverName = (customName && *customName) ? customName : (drvLib.find("turnip") != std::string::npos || drvLib.find("freedreno") != std::string::npos ? "Mesa Turnip" : drvLib);
         void* fn = dlsym(h, "vkGetInstanceProcAddr");
-        if (fn) {\n            dxvkAndroidSetInstanceProcAddr(fn);\n            if (dxvk262AndroidSetInstanceProcAddr) dxvk262AndroidSetInstanceProcAddr(fn);\n        }
+        if (fn) {
+            dxvkAndroidSetInstanceProcAddr(fn);
+            if (dxvk262AndroidSetInstanceProcAddr) dxvk262AndroidSetInstanceProcAddr(fn);
+        }
         // Mesa Turnip presents cleanly via MAILBOX without the stock Qualcomm Adreno 830
         // checkerboard bug, avoiding FIFO half-rate quantization (20/30 fps drops).
         setenv("AC_VSYNC", "0", 0);
