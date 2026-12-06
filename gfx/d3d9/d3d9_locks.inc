@@ -150,7 +150,28 @@ template<class Buffer,class Desc>HRESULT lockBuffer(uint32_t address,uint32_t of
     if(bufferShadowEnabled()&&(desc.Usage&D3DUSAGE_DYNAMIC)&&desc.Size<=(4u<<20)&&offset<=desc.Size&&size<=desc.Size-offset){
         auto& sh=bufferShadows[address];
         if(!sh.guest){sh.guest=allocateGuest(desc.Size);sh.size=desc.Size;sh.mirror.assign(desc.Size,0);sh.valid.assign((desc.Size+4095)/4096,0);}
-        if(flags&D3DLOCK_DISCARD)std::fill(sh.valid.begin(),sh.valid.end(),0);   // new backing memory: contents unknown
+        if(flags&D3DLOCK_DISCARD){
+            std::fill(sh.valid.begin(),sh.valid.end(),0);   // new backing memory: contents unknown
+        }else{
+            // A newly-created shadow has no valid contents. Seed every not-yet-valid
+            // part of this lock from the native buffer before exposing it to the guest.
+            // This also handles partial locks: only mark a 64-byte chunk valid when the
+            // complete chunk was copied; a later wider lock can seed the remaining bytes.
+            const uint32_t end=offset+size;
+            for(uint32_t chunk=offset&~63u;chunk<end;chunk+=64){
+                const uint32_t a=std::max(offset,chunk),b=std::min(end,chunk+64);
+                const uint32_t wordIndex=chunk>>12,bitIndex=(chunk>>6)&63u;
+                uint64_t& valid=sh.valid[wordIndex];
+                const uint64_t bit=uint64_t(1)<<bitIndex;
+                if(!(valid&bit)){
+                    std::memcpy(static_cast<uint8_t*>(pointer(sh.guest))+a,
+                                static_cast<const uint8_t*>(native)+(a-offset),b-a);
+                    std::memcpy(sh.mirror.data()+a,
+                                static_cast<const uint8_t*>(native)+(a-offset),b-a);
+                    if(a==chunk&&b==chunk+64)valid|=bit;
+                }
+            }
+        }
         ResourceLock l{native,sh.guest+offset,size,size,size,1,flags};l.buffer=true;l.shadow=true;l.bufferOffset=offset;
         resourceLocks.emplace(lockKey(address,0),l);write(output,sh.guest+offset);
         ++lockStats.shadowLocks;lockStats.ns+=lockClock()-t0;return D3D_OK;
