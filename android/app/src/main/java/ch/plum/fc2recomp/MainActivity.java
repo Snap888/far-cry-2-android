@@ -736,8 +736,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 .setItems(actions, (dialog, which) -> {
                     if (which == 0) {
                         final String[] names = {
-                                "FIRE", "AIM", "A", "B", "X", "Y", "LB", "RB",
-                                "START", "BACK", "L3", "UP", "DOWN", "LEFT", "RIGHT"
+                                S.t(R.string.touch_high), S.t(R.string.touch_lock), "A", "B", "X", "Y", "LB", "RB",
+                                "☰", "◫", "L3", "▲", "▼", "◀", "▶"
                         };
                         final int[] bits = {
                                 TouchPad.RT, TouchPad.LT, TouchPad.A, TouchPad.B, TouchPad.X, TouchPad.Y,
