@@ -381,7 +381,7 @@ public class TouchPad extends View {
         releaseWasd();
         stickPointer = camPointer = pendingPointer = fireAimPointer = -1;
         camDx = camDy = 0;
-        for (Btn b : btns) b.pointer = -1;
+        for (Btn b : btns) { b.pointer = -1; b.latched = false; }
         report();
         invalidate();
     }
