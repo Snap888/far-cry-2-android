@@ -169,7 +169,7 @@ public class TouchPad extends View {
                     if (b.toggleMode) b.latched = !b.latched;
                     b.pointer = id;
                     if (b.bit == STICK_L && stickPointer < 0) { stickPointer = id; stickX0 = stickX = b.cx; stickY0 = stickY = b.cy; }
-                    if (b.bit == STICK_R && camPointer < 0) { camPointer = id; camX = b.cx; camY = b.cy; camDx = camDy = 0; camLast = e.getEventTime(); }
+                    if (b.bit == STICK_R && camPointer < 0) { camPointer = id; camX = x; camY = y; camDx = camDy = 0; camLast = e.getEventTime(); }
                     // Allow drag-to-aim while holding FIRE (RT) or AIM (LT) if camera isn't already held
                     if ((b.bit == RT || b.bit == LT) && camPointer < 0 && fireAimPointer < 0) {
                         fireAimPointer = id; fireAimX = x; fireAimY = y; camX = x; camY = y; fireAimLast = e.getEventTime();
