@@ -82,6 +82,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     // Touch = mouse cursor (see onCreate): delayed press, minimum hold
     private float touchX, touchY;
+    private float cameraMouseX = 0.5f, cameraMouseY = 0.5f;
+    private boolean cameraMouseInitialized;
     private boolean touchDown, touchUpPending;
     private long touchDownAt;
     private final Runnable touchRelease = () -> { touchDown = false; touchUpPending = false; nativeMouse(touchX, touchY, 0, 0); };
@@ -169,6 +171,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 touchState[0] = buttons; touchState[1] = 0; touchState[2] = lt; touchState[3] = rt;
                 touchState[4] = lx; touchState[5] = ly; touchState[6] = rx; touchState[7] = ry;
                 sendMergedPad();
+            }
+            @Override public void onKey(int vk, boolean down) { nativeKey(vk, down); }
+            @Override public void onCameraMouse(float dx, float dy) {
+                if (!started || touchPad.getWidth() <= 0 || touchPad.getHeight() <= 0) return;
+                if (!cameraMouseInitialized) {
+                    cameraMouseX = cameraMouseY = 0.5f;
+                    nativeMouse(cameraMouseX, cameraMouseY, 0, 0);
+                    cameraMouseInitialized = true;
+                }
+                cameraMouseX = Math.max(0.001f, Math.min(0.999f, cameraMouseX + dx / touchPad.getWidth()));
+                cameraMouseY = Math.max(0.001f, Math.min(0.999f, cameraMouseY + dy / touchPad.getHeight()));
+                nativeMouse(cameraMouseX, cameraMouseY, 0, 0);
             }
             @Override public void onTap(float nx, float ny) {
                 if (!started) return;
@@ -774,10 +788,27 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 Math.round(touchPad.cameraSensitivity() * 100));
         android.widget.SeekBar cameraDz = addSettingSlider(box, R.string.analog_camera_deadzone, 0, 20,
                 Math.round(touchPad.cameraDeadzone() * 100));
+        android.widget.TextView movementLabel = new android.widget.TextView(this);
+        movementLabel.setText(R.string.analog_movement_mode); box.addView(movementLabel);
+        android.widget.Spinner movement = new android.widget.Spinner(this);
+        movement.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[] { S.t(R.string.analog_mode_stick), S.t(R.string.analog_mode_wasd) }));
+        movement.setSelection(touchPad.movementMode().equals("wasd") ? 1 : 0); box.addView(movement);
+        android.widget.TextView cameraLabel = new android.widget.TextView(this);
+        cameraLabel.setText(R.string.analog_camera_mode); box.addView(cameraLabel);
+        android.widget.Spinner camera = new android.widget.Spinner(this);
+        camera.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[] { S.t(R.string.analog_mode_right_stick), S.t(R.string.analog_mode_mouse) }));
+        camera.setSelection(touchPad.cameraMode().equals("mouse") ? 1 : 0); box.addView(camera);
         new android.app.AlertDialog.Builder(this).setTitle(R.string.analog_settings).setView(box)
-                .setPositiveButton(R.string.btn_back, (d, w) -> touchPad.setAnalogSettings(
+                .setPositiveButton(R.string.btn_back, (d, w) -> {
+                    touchPad.setAnalogSettings(
                         (stickSens.getProgress() + (Integer) stickSens.getTag()) / 100f, (stickDz.getProgress() + (Integer) stickDz.getTag()) / 100f,
-                        (cameraSens.getProgress() + (Integer) cameraSens.getTag()) / 100f, (cameraDz.getProgress() + (Integer) cameraDz.getTag()) / 100f))
+                        (cameraSens.getProgress() + (Integer) cameraSens.getTag()) / 100f, (cameraDz.getProgress() + (Integer) cameraDz.getTag()) / 100f);
+                    touchPad.setControlModes(movement.getSelectedItemPosition() == 1 ? "wasd" : "stick",
+                            camera.getSelectedItemPosition() == 1 ? "mouse" : "stick");
+                    cameraMouseInitialized = false;
+                })
                 .setNegativeButton(R.string.btn_cancel, null).show();
     }
 
