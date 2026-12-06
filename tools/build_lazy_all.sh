@@ -46,8 +46,11 @@ $CMAKE -S "$ROOT/android/native" -B "$BD" -G Ninja \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
   -DAC_LAZY_JIT=ON \
+  -DAC_BUILD_DXVK262=ON \
   -DAC_JIT_LIB="$JIT_LIB" \
-  -DDXVK_SOURCE="$ROOT/work/dxvk9-source"
+  -DDXVK_SOURCE="$ROOT/work/dxvk9-source" \
+  -DDXVK262_SOURCE="$ROOT/work/dxvk9-262-source"
+$NINJA -C "$BD" -j "$JOBS" ac_dxvk9_262
 $NINJA -C "$BD" -j "$JOBS" fc2recomp
 mkdir -p "$ROOT/android/app/src/main/jniLibs/arm64-v8a"
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
