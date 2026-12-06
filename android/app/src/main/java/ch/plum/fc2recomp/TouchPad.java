@@ -79,6 +79,7 @@ public class TouchPad extends View {
     private final SharedPreferences layoutPrefs;
     private float stickSensitivity = 1.0f, cameraSensitivity = 1.0f, stickDeadzone = 0.12f, cameraDeadzone = 0.035f;
     private String movementMode = "stick", cameraMode = "stick";
+    private boolean aimAssistInput;
     private int wasdState;
     private boolean cameraInvertY;
 
@@ -117,6 +118,8 @@ public class TouchPad extends View {
         cameraDeadzone = layoutPrefs.getFloat("touch_camera_deadzone", 0.035f);
         movementMode = layoutPrefs.getString("touch_movement_mode", "stick");
         cameraMode = layoutPrefs.getString("touch_camera_mode", "stick");
+        aimAssistInput = layoutPrefs.getBoolean("touch_aim_assist_input", false);
+        if (aimAssistInput) cameraMode = "stick";
         cameraInvertY = layoutPrefs.getBoolean("touch_camera_invert_y", false);
         loadLayout();
         ring.setStyle(Paint.Style.STROKE);
@@ -386,9 +389,17 @@ public class TouchPad extends View {
     void setControlModes(String movement, String camera) {
         String m = "wasd".equals(movement) ? "wasd" : "stick";
         String c = "mouse".equals(camera) ? "mouse" : "stick";
+        if (aimAssistInput) c = "stick";
         if (!movementMode.equals(m) || !cameraMode.equals(c)) { releaseWasd(); movementMode=m; cameraMode=c; camDx=camDy=0; report(); }
         layoutPrefs.edit().putString("touch_movement_mode",movementMode).putString("touch_camera_mode",cameraMode).apply();
     }
+    void setAimAssistInput(boolean enabled) {
+        aimAssistInput = enabled;
+        if (enabled && !"stick".equals(cameraMode)) { cameraMode = "stick"; camDx = camDy = 0f; report(); }
+        layoutPrefs.edit().putBoolean("touch_aim_assist_input", enabled).putString("touch_camera_mode", cameraMode).apply();
+        invalidate();
+    }
+    boolean aimAssistInputEnabled(){ return aimAssistInput; }
     String movementMode(){ return movementMode; }
     String cameraMode(){ return cameraMode; }
     boolean cameraInvertY(){ return cameraInvertY; }
