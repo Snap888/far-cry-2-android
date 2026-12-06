@@ -61,6 +61,17 @@ replace(
     "#elif defined(DXVK_WSI_ANDROID)\n        hint = \"Android\";\n#else",
 )
 nl = chr(10)
+nl = chr(10)
+replace(
+    "src/dxvk/dxvk_pipemanager.cpp",
+    "      if (workerCount > 64) workerCount = 64;",
+    "      if (workerCount > 64) workerCount = 64;" + nl
+    + "#if defined(__ANDROID__)" + nl
+    + "      // Keep shader compilation from competing with the foreground game thread." + nl
+    + "      if (m_device->config().numCompilerThreads <= 0)" + nl
+    + "        workerCount = std::min(workerCount, 3u);" + nl
+    + "#endif",
+)
 replace(
     "src/vulkan/vulkan_loader.cpp",
     '#include "vulkan_loader.h"',
