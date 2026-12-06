@@ -65,4 +65,5 @@
     <string name="touch_editor_select_size">Сначала выберите элемент на экране.</string>
     <string name="touch_editor_saved">Раскладка управления сохранена.</string>
     <string name="touch_editor_hint">Перетаскивайте кнопки для перемещения. Выберите кнопку, чтобы изменить её размер.</string>
+    <string name="touch_editor_hide">Скрыть меню (продолжить редактирование)</string>
 </resources>
