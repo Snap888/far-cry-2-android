@@ -64,4 +64,5 @@
     <string name="touch_editor_select_size">Sélectionnez d’abord une commande à l’écran.</string>
     <string name="touch_editor_saved">Disposition des commandes enregistrée.</string>
     <string name="touch_editor_hint">Faites glisser les boutons pour les déplacer. Sélectionnez-en un pour modifier sa taille.</string>
+    <string name="touch_editor_hide">Masquer le menu (continuer)</string>
 </resources>
