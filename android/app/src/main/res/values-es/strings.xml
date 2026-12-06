@@ -110,4 +110,7 @@
     <string name="analog_mode_wasd">Teclas WASD</string>
     <string name="analog_mode_right_stick">Stick derecho virtual</string>
     <string name="analog_mode_mouse">Vista con ratón</string>
+    <string name="touch_editor_behavior">Comportamiento del botón</string>
+    <string name="touch_editor_hold">Mantener al pulsar</string>
+    <string name="touch_editor_toggle">Alternar al tocar</string>
 </resources>
