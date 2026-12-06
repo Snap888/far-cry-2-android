@@ -172,7 +172,7 @@ public class TouchPad extends View {
                     if (b.bit == STICK_R && camPointer < 0) { camPointer = id; camX = b.cx; camY = b.cy; camDx = camDy = 0; camLast = e.getEventTime(); }
                     // Allow drag-to-aim while holding FIRE (RT) or AIM (LT) if camera isn't already held
                     if ((b.bit == RT || b.bit == LT) && camPointer < 0 && fireAimPointer < 0) {
-                        fireAimPointer = id; fireAimX = x; fireAimY = y; fireAimLast = e.getEventTime();
+                        fireAimPointer = id; fireAimX = x; fireAimY = y; camX = x; camY = y; fireAimLast = e.getEventTime();
                     }
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                 } else if (b == null) {
