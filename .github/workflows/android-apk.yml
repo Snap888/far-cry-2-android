@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      dxvk_backend:
+        description: DXVK backend for the APK
+        type: choice
+        required: true
+        default: "262"
+        options:
+          - "192"
+          - "262"
 
 permissions:
   contents: read
@@ -43,6 +52,7 @@ jobs:
       - name: Build Lazy JIT APK inside toolchain container
         env:
           JOBS: "2"
+          DXVK_BACKEND: \${{ github.event.inputs.dxvk_backend || (github.ref == 'refs/heads/main' && '192') || '262' }}
         run: |
           set -euo pipefail
           mkdir -p work/home
@@ -50,6 +60,7 @@ jobs:
             -u "$(id -u):$(id -g)" \
             -e HOME=/w/work/home \
             -e JOBS="$JOBS" \
+            -e DXVK_BACKEND="$DXVK_BACKEND" \
             -v "$GITHUB_WORKSPACE:/w" \
             fc2-build:latest \
             sh /w/tools/build_lazy_all.sh
