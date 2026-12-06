@@ -41,9 +41,9 @@ extern "C" PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr() {
   auto entry = g_selectedVkProc.load();
   return entry ? entry : vkGetInstanceProcAddr;
 }
-extern "C" void dxvkAndroidSetRenderSize(uint32_t width, uint32_t height);
-extern "C" HWND dxvkAndroidGetWindowHandle();
-extern "C" void dxvkAndroidSetWindow(ANativeWindow* window);
+extern "C" void dxvk262AndroidSetRenderSize(uint32_t width, uint32_t height);
+extern "C" HWND dxvk262AndroidGetWindowHandle();
+extern "C" void dxvk262AndroidSetWindow(ANativeWindow* window);
 
 namespace dxvk::wsi {
 namespace {
@@ -178,7 +178,7 @@ bool createAndroidWsiDriver(WsiDriver** driver) {
 WsiBootstrap AndroidWSI = { "Android", createAndroidWsiDriver };
 }
 
-extern "C" void dxvkAndroidSetRenderSize(uint32_t width, uint32_t height) {
+extern "C" void dxvk262AndroidSetRenderSize(uint32_t width, uint32_t height) {
   std::lock_guard<std::mutex> lock(g_windowMutex);
   g_renderWidth = width; g_renderHeight = height;
 #ifdef __ANDROID__
@@ -190,12 +190,12 @@ extern "C" void dxvkAndroidSetRenderSize(uint32_t width, uint32_t height) {
 #endif
 }
 
-extern "C" HWND dxvkAndroidGetWindowHandle() {
+extern "C" HWND dxvk262AndroidGetWindowHandle() {
   std::lock_guard<std::mutex> lock(g_windowMutex);
   return g_windowHandle;
 }
 
-extern "C" void dxvkAndroidSetWindow(ANativeWindow* window) {
+extern "C" void dxvk262AndroidSetWindow(ANativeWindow* window) {
   std::lock_guard<std::mutex> lock(g_windowMutex);
   if (window == g_window) return;
 #ifdef __ANDROID__
