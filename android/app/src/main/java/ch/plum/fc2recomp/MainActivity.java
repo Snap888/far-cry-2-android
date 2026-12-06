@@ -729,7 +729,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         final String[] actions = {
                 S.t(R.string.touch_editor_add), S.t(R.string.touch_editor_delete),
                 S.t(R.string.touch_editor_larger), S.t(R.string.touch_editor_smaller),
-                S.t(R.string.touch_editor_save), S.t(R.string.touch_editor_done)
+                S.t(R.string.touch_editor_save), S.t(R.string.touch_editor_hide), S.t(R.string.touch_editor_done)
         };
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.touch_editor_title)
@@ -766,6 +766,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                         touchPad.saveLayout();
                         android.widget.Toast.makeText(this, R.string.touch_editor_saved, android.widget.Toast.LENGTH_SHORT).show();
                         showTouchEditor();
+                    } else if (which == 5) {
+                        // Close only the tool menu; keep edit mode active so controls can be selected and dragged.
                     } else {
                         touchPad.saveLayout();
                         touchPad.setEditMode(false);
