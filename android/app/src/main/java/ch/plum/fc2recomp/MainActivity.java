@@ -61,6 +61,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     static native void nativePad(int index, boolean connected, int buttons, int lt, int rt, int lx, int ly, int rx, int ry);
     static native void nativeKey(int vk, boolean down);
     static native void nativeMouse(float nx, float ny, int buttons, int wheel);
+    static native void nativeMouseRelative(int dx, int dy);
     static native void nativeSetMaxFps(int fps);
     static native void nativeSetEnv(String key, String value);
     static native void nativePause(boolean paused);
@@ -174,15 +175,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             }
             @Override public void onKey(int vk, boolean down) { nativeKey(vk, down); }
             @Override public void onCameraMouse(float dx, float dy) {
-                if (!started || touchPad.getWidth() <= 0 || touchPad.getHeight() <= 0) return;
-                if (!cameraMouseInitialized) {
-                    cameraMouseX = cameraMouseY = 0.5f;
-                    nativeMouse(cameraMouseX, cameraMouseY, 0, 0);
-                    cameraMouseInitialized = true;
-                }
-                cameraMouseX = Math.max(0.001f, Math.min(0.999f, cameraMouseX + dx / touchPad.getWidth()));
-                cameraMouseY = Math.max(0.001f, Math.min(0.999f, cameraMouseY + dy / touchPad.getHeight()));
-                nativeMouse(cameraMouseX, cameraMouseY, 0, 0);
+                if (!started) return;
+                nativeMouseRelative(Math.round(dx), Math.round(dy));
             }
             @Override public void onTap(float nx, float ny) {
                 if (!started) return;
