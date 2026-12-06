@@ -236,11 +236,16 @@ public class TouchPad extends View {
 
     private boolean handleEditTouch(MotionEvent e, int act, int idx, int id) {
         if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
+            // One editing pointer at a time; a second finger must not replace the selected
+            // control while the first finger is dragging it.
+            if (editPointer >= 0) return true;
             float x = e.getX(idx), y = e.getY(idx);
             Btn b = hit(x, y);
             selectedIndex = b == null ? -1 : btns.indexOf(b);
             if (b != null) {
-                editPointer = id; editOffsetX = x - b.cx; editOffsetY = y - b.cy;
+                editPointer = id;
+                editOffsetX = x - b.cx;
+                editOffsetY = y - b.cy;
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             }
         } else if (act == MotionEvent.ACTION_MOVE && editPointer >= 0) {
@@ -271,9 +276,14 @@ public class TouchPad extends View {
         int slot = Math.max(0, btns.size() - 15);
         float x = 0.44f + (slot % 4) * 0.095f;
         float y = 0.48f + ((slot / 4) % 3) * 0.09f;
-        Btn b = new Btn(label, bit, false, x, y, bit == STICK_L || bit == STICK_R ? 0.095f : 0.06f, color);
-        b.nx = x; b.ny = y; b.nr = 0.06f;
-        b.cx = getWidth() * b.nx; b.cy = getHeight() * b.ny; b.r = getHeight() * b.nr;
+        float radius = bit == STICK_L || bit == STICK_R ? 0.095f : 0.06f;
+        Btn b = new Btn(label, bit, false, x, y, radius, color);
+        b.nx = x;
+        b.ny = y;
+        b.nr = radius;
+        b.cx = getWidth() * b.nx;
+        b.cy = getHeight() * b.ny;
+        b.r = getHeight() * b.nr;
         btns.add(b); selectedIndex = btns.size() - 1; invalidate(); return true;
     }
     boolean removeSelected() {
@@ -347,18 +357,30 @@ public class TouchPad extends View {
         try {
             JSONArray a = new JSONArray(raw);
             if (a.length() == 0 || a.length() > 32) return;
-            btns.clear();
+            ArrayList<Btn> loaded = new ArrayList<>(a.length());
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                Btn b = new Btn(o.optString("label", "BTN"), o.optInt("bit", A), false, 0.5f, 0.5f, 0.06f, o.optInt("color", GREY));
+                int bit = o.optInt("bit", A);
+                if (bit != DUP && bit != DDOWN && bit != DLEFT && bit != DRIGHT
+                        && bit != START && bit != BACK && bit != L3 && bit != R3
+                        && bit != LB && bit != RB && bit != A && bit != B && bit != X && bit != Y
+                        && bit != LT && bit != RT && bit != STICK_L && bit != STICK_R) {
+                    throw new IllegalArgumentException("Unsupported control action: " + bit);
+                }
+                Btn b = new Btn(o.optString("label", "BTN"), bit, false, 0.5f, 0.5f, 0.06f, o.optInt("color", GREY));
                 b.nx = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("x", 0.5)));
                 b.ny = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("y", 0.5)));
                 b.nr = Math.max(0.025f, Math.min(0.16f, (float)o.optDouble("r", 0.06)));
                 b.opacity = Math.max(0.08f, Math.min(1f, (float)o.optDouble("opacity", 0.42)));
-                b.toggleMode = o.optBoolean("toggle", false);
-                btns.add(b);
+                b.toggleMode = o.optBoolean("toggle", false) && bit != STICK_L && bit != STICK_R;
+                loaded.add(b);
             }
-        } catch (Exception ex) { android.util.Log.e("TouchPad", "load layout", ex); }
+            // Commit the restored layout only after the complete JSON document is valid.
+            btns.clear();
+            btns.addAll(loaded);
+        } catch (Exception ex) {
+            android.util.Log.e("TouchPad", "load layout; keeping defaults", ex);
+        }
     }
 
     void setControlModes(String movement, String camera) {
