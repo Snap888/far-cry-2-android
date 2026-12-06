@@ -65,4 +65,5 @@
     <string name="touch_editor_select_delete">Tap a control on the screen first.</string>
     <string name="touch_editor_select_size">Select a control on the screen first.</string>
     <string name="touch_editor_saved">Control layout saved.</string>
+    <string name="touch_editor_hint">Drag buttons to move them. Select one, then use size controls.</string>
 </resources>
