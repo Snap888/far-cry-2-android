@@ -63,4 +63,5 @@
     <string name="touch_editor_select_delete">Primero selecciona un control en la pantalla.</string>
     <string name="touch_editor_select_size">Primero selecciona un control en la pantalla.</string>
     <string name="touch_editor_saved">Diseño de controles guardado.</string>
+    <string name="touch_editor_hint">Arrastra los botones para moverlos. Selecciona uno y cambia su tamaño.</string>
 </resources>
