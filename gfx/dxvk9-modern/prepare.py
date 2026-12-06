@@ -27,6 +27,11 @@ for directory in ("src", "include"):
 shutil.copy2(args.source / "LICENSE", args.output / "LICENSE")
 (args.output / "PINNED_REVISION").write_text(PIN + "\n")
 (args.output / "UPSTREAM_VERSION").write_text("2.6.2\n")
+(args.output / "version.h").write_text('#pragma once\n#define DXVK_VERSION "2.6.2-android-arm64"\n')
+(args.output / "buildenv.h").write_text(
+    '#pragma once\n#define DXVK_TARGET "aarch64"\n'
+    '#define DXVK_COMPILER "Clang"\n#define DXVK_COMPILER_VERSION "Android NDK"\n'
+)
 print("Staged official DXVK 2.6.2 " + PIN)
 
 def replace(path, old, new):
@@ -54,6 +59,16 @@ replace(
     "#if defined(DXVK_WSI_WIN32)\n        hint = \"Win32\";\n#else",
     "#if defined(DXVK_WSI_WIN32)\n        hint = \"Win32\";\n"
     "#elif defined(DXVK_WSI_ANDROID)\n        hint = \"Android\";\n#else",
+)
+replace(
+    "src/vulkan/vulkan_loader.cpp",
+    "  LibraryLoader::LibraryLoader() {\\n    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();\\n  }",
+    "  LibraryLoader::LibraryLoader() {\\n#ifdef __ANDROID__\\n"
+    "    extern PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr();\\n"
+    "    m_getInstanceProcAddr = dxvk262AndroidGetInstanceProcAddr();\\n"
+    "#else\\n"
+    "    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();\\n"
+    "#endif\\n  }",
 )
 (args.output / "ANDROID_PREPARE_SHA256").write_text(
     hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\\n"
