@@ -27,3 +27,31 @@ shutil.copy2(args.source / "LICENSE", args.output / "LICENSE")
 (args.output / "PINNED_REVISION").write_text(PIN + "\n")
 (args.output / "UPSTREAM_VERSION").write_text("2.6.2\n")
 print("Staged official DXVK 2.6.2 " + PIN)
+
+def replace(path, old, new):
+    file = args.output / path
+    content = file.read_text()
+    if old not in content:
+        raise SystemExit("Patch mismatch in DXVK 2.6.2: " + path)
+    file.write_text(content.replace(old, new))
+
+# Register the project-owned Android WSI as a first-class native WSI driver.
+replace(
+    "src/wsi/wsi_platform.h",
+    "#if defined(DXVK_WSI_GLFW)\n  extern WsiBootstrap GlfwWSI;\n#endif",
+    "#if defined(DXVK_WSI_GLFW)\n  extern WsiBootstrap GlfwWSI;\n#endif\n"
+    "#if defined(DXVK_WSI_ANDROID)\n  extern WsiBootstrap AndroidWSI;\n#endif",
+)
+replace(
+    "src/wsi/wsi_platform.cpp",
+    "#if defined(DXVK_WSI_GLFW)\n    &GlfwWSI,\n#endif",
+    "#if defined(DXVK_WSI_GLFW)\n    &GlfwWSI,\n#endif\n"
+    "#if defined(DXVK_WSI_ANDROID)\n    &AndroidWSI,\n#endif",
+)
+replace(
+    "src/wsi/wsi_platform.cpp",
+    "#if defined(DXVK_WSI_WIN32)\n        hint = \"Win32\";\n#else",
+    "#if defined(DXVK_WSI_WIN32)\n        hint = \"Win32\";\n"
+    "#elif defined(DXVK_WSI_ANDROID)\n        hint = \"Android\";\n#else",
+)
+(args.output / "ANDROID_PREPARE_SHA256").write_text("pending-candidate-adapter\n")
