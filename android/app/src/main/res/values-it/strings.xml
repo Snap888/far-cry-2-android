@@ -52,4 +52,15 @@
     <string name="btn_copy_log">"COPIA LOG (100 RIGHE)"</string>
     <string name="jit_cleared">"Cache JIT svuotata (%1$d file rimossi)."</string>
     <string name="log_copied">"Ultime 100 righe copiate negli appunti."</string>
+    <string name="touch_editor_title">Editor dei controlli touch</string>
+    <string name="touch_editor_add">Aggiungi pulsante</string>
+    <string name="touch_editor_delete">Elimina selezionato</string>
+    <string name="touch_editor_larger">Aumenta dimensione</string>
+    <string name="touch_editor_smaller">Riduci dimensione</string>
+    <string name="touch_editor_save">Salva disposizione</string>
+    <string name="touch_editor_done">Termina modifica</string>
+    <string name="touch_editor_limit">Raggiunto il limite di 32 controlli.</string>
+    <string name="touch_editor_select_delete">Seleziona prima un controllo sullo schermo.</string>
+    <string name="touch_editor_select_size">Seleziona prima un controllo sullo schermo.</string>
+    <string name="touch_editor_saved">Disposizione dei controlli salvata.</string>
 </resources>
