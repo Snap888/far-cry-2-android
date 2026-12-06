@@ -13,6 +13,9 @@
 struct ANativeWindow { Display* display; Window window; uint32_t width, height; };
 #endif
 #include <algorithm>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #include <atomic>
 #include <mutex>
 #include <vector>
@@ -39,7 +42,21 @@ extern "C" void dxvk262AndroidSetInstanceProcAddr(void* entry) {
 }
 extern "C" PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr() {
   auto entry = g_selectedVkProc.load();
-  return entry ? entry : vkGetInstanceProcAddr;
+  if (!entry) entry = vkGetInstanceProcAddr;
+#ifdef __ANDROID__
+  // DXVK 2.6.2 targets Vulkan 1.3. Fail explicitly instead of starting a
+  // backend whose shader/features cannot be supported by the active driver.
+  auto enumerate = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(
+    entry(nullptr, "vkEnumerateInstanceVersion"));
+  uint32_t version = VK_API_VERSION_1_0;
+  if (!enumerate || enumerate(&version) != VK_SUCCESS || version < VK_API_VERSION_1_3) {
+    __android_log_print(ANDROID_LOG_ERROR, "FC2Recomp",
+      "DXVK 2.6.2 requires Vulkan 1.3; active driver reports %u.%u",
+      VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version));
+    return nullptr;
+  }
+#endif
+  return entry;
 }
 extern "C" void dxvk262AndroidSetRenderSize(uint32_t width, uint32_t height);
 extern "C" HWND dxvk262AndroidGetWindowHandle();
