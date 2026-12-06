@@ -743,7 +743,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         try {
             Intent i = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (i == null) return "N/A";
-            int ua = i.getIntExtra(android.os.BatteryManager.EXTRA_CURRENT_NOW, Integer.MIN_VALUE);
+            int ua = i.getIntExtra("current_now", Integer.MIN_VALUE);
             return ua == Integer.MIN_VALUE ? "N/A" : String.format(java.util.Locale.US, "%+.0f mA", ua / 1000f);
         } catch (Exception e) { return "N/A"; }
     }
