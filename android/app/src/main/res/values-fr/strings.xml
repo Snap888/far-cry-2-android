@@ -94,4 +94,6 @@
     <string name="analog_stick_deadzone">Zone morte du stick gauche (%)</string>
     <string name="analog_camera_sensitivity">Sensibilité de la caméra</string>
     <string name="analog_camera_deadzone">Zone morte de la caméra (%)</string>
+    <string name="hud_battery_load">Courant / charge de la batterie</string>
+    <string name="hud_current_value">Courant batterie : %1$s</string>
 </resources>
