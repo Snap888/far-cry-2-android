@@ -52,7 +52,7 @@ jobs:
       - name: Build Lazy JIT APK inside toolchain container
         env:
           JOBS: "2"
-          DXVK_BACKEND: \${{ github.event.inputs.dxvk_backend || (github.ref == 'refs/heads/main' && '192') || '262' }}
+          DXVK_BACKEND: ${{ github.event.inputs.dxvk_backend || (github.ref == 'refs/heads/main' && '192') || '262' }}
         run: |
           set -euo pipefail
           mkdir -p work/home
