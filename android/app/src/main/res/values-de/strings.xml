@@ -63,4 +63,5 @@
     <string name="touch_editor_select_delete">Wähle zuerst ein Steuerelement auf dem Bildschirm.</string>
     <string name="touch_editor_select_size">Wähle zuerst ein Steuerelement auf dem Bildschirm.</string>
     <string name="touch_editor_saved">Steuerungslayout gespeichert.</string>
+    <string name="touch_editor_hint">Ziehe Tasten zum Verschieben. Wähle eine Taste und ändere dann ihre Größe.</string>
 </resources>
