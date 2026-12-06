@@ -113,4 +113,5 @@
     <string name="touch_editor_behavior">Comportement du bouton</string>
     <string name="touch_editor_hold">Maintenir pendant l’appui</string>
     <string name="touch_editor_toggle">Basculer à chaque toucher</string>
+    <string name="analog_invert_camera_y">Inverser l’axe Y de la caméra</string>
 </resources>
