@@ -468,8 +468,8 @@ public class TouchPad extends View {
                 if (aimAssistInput) {
                     // Trackpad-style relative input: normalize finger velocity to screen widths/second,
                     // apply a soft acceleration curve, then emit a temporary virtual XInput RX/RY axis.
-                    float dz = cameraDeadzone;
-                    float magnitude = Math.min(1f, Math.max(0f, speed - dz) * 1.35f);
+                    float trackpadDeadzone = cameraDeadzone;
+                    float magnitude = Math.min(1f, Math.max(0f, speed - trackpadDeadzone) * 1.35f);
                     magnitude = (float) Math.pow(magnitude, 0.82f);
                     magnitude = Math.min(1f, magnitude * cameraSensitivity);
                     float trackpadScale = speed > 0.0001f ? magnitude / speed : 0f;
