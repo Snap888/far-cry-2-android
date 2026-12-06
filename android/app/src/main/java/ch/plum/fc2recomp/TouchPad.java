@@ -8,6 +8,11 @@ import android.graphics.Typeface;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Arrays;
 
 /**
  * On-screen Xbox-style FPS gamepad overlay for Far Cry 2:
@@ -33,10 +38,12 @@ public class TouchPad extends View {
 
     /** A round button: centre and radius as fractions of the view height; x from the right edge when right=true. */
     static final class Btn {
-        String label; final int bit; final boolean right; final float fx, fy, fr; final int color;
-        float cx, cy, r; int pointer = -1;
+        String label; final int bit; final int color;
+        final boolean right; final float fx, fy, fr;
+        float nx, ny, nr, cx, cy, r; int pointer = -1;
         Btn(String label, int bit, boolean right, float fx, float fy, float fr, int color) {
-            this.label = label; this.bit = bit; this.right = right; this.fx = fx; this.fy = fy; this.fr = fr; this.color = color;
+            this.label = label; this.bit = bit; this.right = right; this.fx = fx; this.fy = fy; this.fr = fr;
+            this.color = color; this.nr = fr;
         }
     }
 
@@ -44,7 +51,7 @@ public class TouchPad extends View {
             BLUE = Color.rgb(64, 128, 222), YELLOW = Color.rgb(232, 190, 40),
             ORANGE = Color.rgb(240, 146, 36), GREY = Color.rgb(200, 204, 212);
 
-    private final Btn[] btns = {
+    private final ArrayList<Btn> btns = new ArrayList<>(Arrays.asList(
             new Btn("A", A, true, 0.30f, 0.82f, 0.070f, GREEN),
             new Btn("B", B, true, 0.14f, 0.68f, 0.070f, RED),
             new Btn("X", X, true, 0.45f, 0.68f, 0.070f, BLUE),
@@ -59,8 +66,14 @@ public class TouchPad extends View {
             new Btn("▲", DUP, false, 0.22f, 0.12f, 0.048f, GREY),
             new Btn("▼", DDOWN, false, 0.22f, 0.32f, 0.048f, GREY),
             new Btn("◀", DLEFT, false, 0.11f, 0.22f, 0.048f, GREY),
-            new Btn("▶", DRIGHT, false, 0.33f, 0.22f, 0.048f, GREY),
-    };
+            new Btn("▶", DRIGHT, false, 0.33f, 0.22f, 0.048f, GREY)
+    ));
+
+    private boolean editMode;
+    private int selectedIndex = -1;
+    private int editPointer = -1;
+    private float editOffsetX, editOffsetY;
+    private final SharedPreferences layoutPrefs;
 
     void refreshLabels() {
         for (Btn b : btns) {
@@ -91,6 +104,8 @@ public class TouchPad extends View {
     public TouchPad(Context c, Listener l) {
         super(c);
         listener = l;
+        layoutPrefs = c.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        loadLayout();
         ring.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.create(Typeface.DEFAULT_BOLD, Typeface.BOLD));
@@ -102,7 +117,14 @@ public class TouchPad extends View {
     private boolean inStickZone(float x, float y) { return x < getWidth() * 0.42f && y > getHeight() * 0.42f; }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        for (Btn b : btns) { b.r = b.fr * h; b.cx = b.right ? w - b.fx * h : b.fx * h; b.cy = b.fy * h; }
+        for (Btn b : btns) {
+            if (b.nx <= 0f || b.ny <= 0f) {
+                b.nx = b.right ? (w - b.fx * h) / Math.max(1f, w) : (b.fx * h) / Math.max(1f, w);
+                b.ny = b.fy;
+                b.nr = b.fr;
+            }
+            b.r = b.nr * h; b.cx = b.nx * w; b.cy = b.ny * h;
+        }
         ring.setStrokeWidth(Math.max(2f, h * 0.004f));
     }
 
@@ -116,6 +138,7 @@ public class TouchPad extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         int act = e.getActionMasked(), idx = e.getActionIndex(), id = e.getPointerId(idx);
+        if (editMode) return handleEditTouch(e, act, idx, id);
         switch (act) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
@@ -195,6 +218,86 @@ public class TouchPad extends View {
         return true;
     }
 
+    private boolean handleEditTouch(MotionEvent e, int act, int idx, int id) {
+        if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
+            float x = e.getX(idx), y = e.getY(idx);
+            Btn b = hit(x, y);
+            selectedIndex = b == null ? -1 : btns.indexOf(b);
+            if (b != null) {
+                editPointer = id; editOffsetX = x - b.cx; editOffsetY = y - b.cy;
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+        } else if (act == MotionEvent.ACTION_MOVE && editPointer >= 0) {
+            for (int i = 0; i < e.getPointerCount(); i++) if (e.getPointerId(i) == editPointer && selectedIndex >= 0) {
+                Btn b = btns.get(selectedIndex);
+                b.cx = Math.max(b.r, Math.min(getWidth() - b.r, e.getX(i) - editOffsetX));
+                b.cy = Math.max(b.r, Math.min(getHeight() - b.r, e.getY(i) - editOffsetY));
+                b.nx = b.cx / Math.max(1f, getWidth()); b.ny = b.cy / Math.max(1f, getHeight());
+                break;
+            }
+        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP || act == MotionEvent.ACTION_CANCEL) {
+            if (act == MotionEvent.ACTION_CANCEL || id == editPointer) editPointer = -1;
+        }
+        invalidate();
+        return true;
+    }
+
+    void setEditMode(boolean enabled) {
+        editMode = enabled;
+        editPointer = -1;
+        reset();
+        invalidate();
+    }
+    boolean isEditMode() { return editMode; }
+    boolean addButton(String label, int bit) {
+        if (btns.size() >= 32) return false;
+        int color = bit == A ? GREEN : bit == B ? RED : bit == X ? BLUE : bit == Y ? YELLOW : bit == RT ? ORANGE : GREY;
+        Btn b = new Btn(label, bit, false, 0.5f, 0.5f, 0.06f, color);
+        b.nx = 0.5f; b.ny = 0.5f; b.nr = 0.06f;
+        b.cx = getWidth() * b.nx; b.cy = getHeight() * b.ny; b.r = getHeight() * b.nr;
+        btns.add(b); selectedIndex = btns.size() - 1; invalidate(); return true;
+    }
+    boolean removeSelected() {
+        if (selectedIndex < 0 || selectedIndex >= btns.size() || btns.size() <= 1) return false;
+        Btn b = btns.remove(selectedIndex); b.pointer = -1;
+        selectedIndex = -1; report(); invalidate(); return true;
+    }
+    boolean adjustSelectedSize(float factor) {
+        if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
+        Btn b = btns.get(selectedIndex);
+        b.nr = Math.max(0.025f, Math.min(0.16f, b.nr * factor));
+        b.r = b.nr * getHeight(); invalidate(); return true;
+    }
+    void saveLayout() {
+        JSONArray a = new JSONArray();
+        try {
+            for (Btn b : btns) {
+                JSONObject o = new JSONObject();
+                o.put("label", b.label); o.put("bit", b.bit); o.put("color", b.color);
+                o.put("x", b.nx); o.put("y", b.ny); o.put("r", b.nr);
+                a.put(o);
+            }
+            layoutPrefs.edit().putString("touch_layout_v1", a.toString()).apply();
+        } catch (Exception ex) { android.util.Log.e("TouchPad", "save layout", ex); }
+    }
+    private void loadLayout() {
+        String raw = layoutPrefs.getString("touch_layout_v1", null);
+        if (raw == null) return;
+        try {
+            JSONArray a = new JSONArray(raw);
+            if (a.length() == 0 || a.length() > 32) return;
+            btns.clear();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Btn b = new Btn(o.optString("label", "BTN"), o.optInt("bit", A), false, 0.5f, 0.5f, 0.06f, o.optInt("color", GREY));
+                b.nx = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("x", 0.5)));
+                b.ny = Math.max(0.02f, Math.min(0.98f, (float)o.optDouble("y", 0.5)));
+                b.nr = Math.max(0.025f, Math.min(0.16f, (float)o.optDouble("r", 0.06)));
+                btns.add(b);
+            }
+        } catch (Exception ex) { android.util.Log.e("TouchPad", "load layout", ex); }
+    }
+
     void reset() {
         stickPointer = camPointer = pendingPointer = fireAimPointer = -1;
         camDx = camDy = 0;
@@ -213,7 +316,11 @@ public class TouchPad extends View {
             else if (b.bit == RT) rt = 255;
             else buttons |= b.bit;
         }
-        if (stickPointer >= 0) {
+        if (editMode) {
+            text.setColor(Color.WHITE); text.setTextSize(Math.max(14f, h * 0.025f));
+            c.drawText("EDIT · drag to move · select then use size controls", getWidth() * 0.5f, h * 0.06f, text);
+        }
+        if (!editMode && stickPointer >= 0) {
             float r = stickRadius(), dx = (stickX - stickX0) / r, dy = (stickY - stickY0) / r;
             float len = (float) Math.hypot(dx, dy);
             if (len > 1f) { dx /= len; dy /= len; }
@@ -241,12 +348,18 @@ public class TouchPad extends View {
 
     @Override protected void onDraw(Canvas c) {
         float h = getHeight();
-        for (Btn b : btns) {
+        for (int i = 0; i < btns.size(); i++) {
+            Btn b = btns.get(i);
             boolean on = b.pointer >= 0;
             fill.setColor(on ? Color.argb(165, Color.red(b.color), Color.green(b.color), Color.blue(b.color)) : Color.argb(46, 255, 255, 255));
             c.drawCircle(b.cx, b.cy, b.r, fill);
             ring.setColor(Color.argb(on ? 235 : 125, Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
             c.drawCircle(b.cx, b.cy, b.r, ring);
+            if (editMode && i == selectedIndex) {
+                ring.setColor(Color.WHITE); ring.setStrokeWidth(Math.max(3f, h * 0.006f));
+                c.drawCircle(b.cx, b.cy, b.r * 1.18f, ring);
+                ring.setStrokeWidth(Math.max(2f, h * 0.004f));
+            }
             text.setColor(Color.argb(on ? 255 : 210, 255, 255, 255));
             text.setTextSize(h * (b.label.length() > 2 ? 0.024f : 0.038f));
             c.drawText(b.label, b.cx, b.cy + text.getTextSize() * 0.36f, text);
@@ -258,7 +371,7 @@ public class TouchPad extends View {
             float dx = stickX - stickX0, dy = stickY - stickY0, len = (float) Math.hypot(dx, dy);
             if (len > r) { dx = dx / len * r; dy = dy / len * r; }
             fill.setColor(Color.argb(150, 255, 255, 255)); c.drawCircle(stickX0 + dx, stickY0 + dy, r * 0.42f, fill);
-        } else {
+        } else if (!editMode) {
             // faint anchor circle showing where the left stick lives
             float r = stickRadius() * 0.85f, cx = h * 0.25f, cy = h * 0.78f;
             ring.setColor(Color.argb(55, 255, 255, 255)); c.drawCircle(cx, cy, r, ring);
