@@ -67,4 +67,7 @@
     <string name="touch_editor_saved">Control layout saved.</string>
     <string name="touch_editor_hint">Drag buttons to move them. Select one, then use size controls.</string>
     <string name="touch_editor_hide">Hide menu (keep editing)</string>
+    <string name="touch_editor_settings">Control settings</string>
+    <string name="touch_editor_size">Element size</string>
+    <string name="touch_editor_opacity">Opacity</string>
 </resources>
