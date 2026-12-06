@@ -104,7 +104,6 @@
     <string name="driver_import_failed">Importazione driver non riuscita: %1$s</string>
     <string name="driver_installed">Installato: %1$s</string>
     <string name="analog_movement_mode">Modalità movimento</string>
-    <string name="analog_movement_mode">Modalità movimento</string>
     <string name="analog_camera_mode">Modalità telecamera</string>
     <string name="analog_mode_stick">Stick sinistro virtuale</string>
     <string name="analog_mode_wasd">Tasti WASD</string>

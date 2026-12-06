@@ -104,7 +104,6 @@
     <string name="driver_import_failed">Treiberimport fehlgeschlagen: %1$s</string>
     <string name="driver_installed">Installiert: %1$s</string>
     <string name="analog_movement_mode">Bewegungssteuerung</string>
-    <string name="analog_movement_mode">Bewegungssteuerung</string>
     <string name="analog_camera_mode">Kamerasteuerung</string>
     <string name="analog_mode_stick">Virtueller linker Stick</string>
     <string name="analog_mode_wasd">WASD-Tasten</string>

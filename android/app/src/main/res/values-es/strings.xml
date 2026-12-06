@@ -104,7 +104,6 @@
     <string name="driver_import_failed">Error al importar el controlador: %1$s</string>
     <string name="driver_installed">Instalado: %1$s</string>
     <string name="analog_movement_mode">Modo de movimiento</string>
-    <string name="analog_movement_mode">Modo de movimiento</string>
     <string name="analog_camera_mode">Modo de cámara</string>
     <string name="analog_mode_stick">Stick izquierdo virtual</string>
     <string name="analog_mode_wasd">Teclas WASD</string>
