@@ -4,6 +4,7 @@ Android/ARM64 patches are intentionally applied in a later, separately reviewed
 step. This script only verifies provenance and creates an immutable source snapshot.
 """
 import argparse
+import hashlib
 import pathlib
 import shutil
 import subprocess
@@ -54,4 +55,6 @@ replace(
     "#if defined(DXVK_WSI_WIN32)\n        hint = \"Win32\";\n"
     "#elif defined(DXVK_WSI_ANDROID)\n        hint = \"Android\";\n#else",
 )
-(args.output / "ANDROID_PREPARE_SHA256").write_text("pending-candidate-adapter\n")
+(args.output / "ANDROID_PREPARE_SHA256").write_text(
+    hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\\n"
+)
