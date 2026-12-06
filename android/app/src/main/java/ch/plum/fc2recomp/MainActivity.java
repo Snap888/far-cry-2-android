@@ -67,7 +67,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     static native long[] nativeJitStats();
     static native int nativeClearJitCache(String dir);
 
-    private TextView status, log;
+    private TextView status, log, hudView;
     private SurfaceView gameView;
     Surface surfaceHolderSurface() { return gameView != null ? gameView.getHolder().getSurface() : null; }
     private View overlay;
@@ -103,6 +103,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private TextSink textSink;
     private TextView kbdButton, padToggleButton, editControlsButton, editorSettingsButton, editorDeleteButton, editorAddButton;
     private boolean editorPadWasVisible;
+    private int lastPresentCount; private long lastFpsSampleMs; private float measuredFps;
+    private long lastCpuTotal, lastCpuIdle; private float cpuLoadPercent = -1f;
     private static MainActivity current;
 
     @Override protected void onCreate(Bundle b) {
@@ -197,12 +199,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         padToggleButton.setVisibility(View.GONE);
         topTools.addView(padToggleButton);
         editControlsButton = new TextView(this);
-        editControlsButton.setText("✎");
+        editControlsButton.setText("⚙️");
         editControlsButton.setTextSize(22);
         editControlsButton.setTextColor(Color.argb(190, 255, 255, 255));
         editControlsButton.setPadding(14, 12, 16, 12);
         editControlsButton.setVisibility(View.GONE);
-        editControlsButton.setOnClickListener(v -> showTouchEditor());
+        editControlsButton.setOnClickListener(v -> showOverlaySettings());
         topTools.addView(editControlsButton);
         editorSettingsButton = editorTool("⚙️", topTools, v -> showSelectedElementSettings());
         editorDeleteButton = editorTool("🗑️", topTools, v -> {
@@ -218,6 +220,16 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         kbdButton.setVisibility(View.GONE);
         topTools.addView(kbdButton);
         frame.addView(topTools, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END));
+        hudView = new TextView(this);
+        hudView.setTextColor(Color.WHITE);
+        hudView.setTextSize(11);
+        hudView.setTypeface(Typeface.MONOSPACE);
+        hudView.setPadding(10, 7, 10, 7);
+        hudView.setBackgroundColor(Color.argb(150, 0, 0, 0));
+        hudView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        hudLp.leftMargin = 12; hudLp.topMargin = 12;
+        frame.addView(hudView, hudLp);
         current = this;
         ((android.hardware.input.InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(
                 new android.hardware.input.InputManager.InputDeviceListener() {
@@ -557,6 +569,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         kbdButton.setVisibility(View.VISIBLE);
         padToggleButton.setVisibility(View.VISIBLE);
         editControlsButton.setVisibility(View.VISIBLE);
+        lastPresentCount = nativePresentCount(); lastFpsSampleMs = SystemClock.elapsedRealtime();
         overlay.setVisibility(View.VISIBLE);
         overlayPinned = overlayPinned || "1".equals(Launcher.get(prefs, "log"));
         // settings of the start screen; an "env" extra given at launch takes precedence
@@ -596,10 +609,179 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 boolean stopped = s != null && (s.startsWith("Stopped") || s.startsWith("signal") || s.startsWith("Guest entry returned"));
                 boolean show = overlayPinned || stopped || nativePresentCount() == 0;
                 overlay.setVisibility(show ? View.VISIBLE : View.GONE);
+                updateHudMetrics();
                 if (show) { String t = nativeLogTail(); if (t != null) log.setText(t); }
             }
             poll();
         }, 300);
+    }
+
+    private static final String[] HUD_KEYS = {
+            "hud_fps", "hud_driver", "hud_renderer", "hud_gpu_temp", "hud_cpu_temp",
+            "hud_battery_temp", "hud_cpu_load", "hud_gpu_load", "hud_battery_level"
+    };
+    private static final int[] HUD_LABELS = {
+            R.string.hud_fps, R.string.hud_driver, R.string.hud_renderer, R.string.hud_gpu_temp,
+            R.string.hud_cpu_temp, R.string.hud_battery_temp, R.string.hud_cpu_load,
+            R.string.hud_gpu_load, R.string.hud_battery_level
+    };
+    private boolean hudEnabled(int i) { return prefs.getBoolean(HUD_KEYS[i], i == 0); }
+
+    private void showOverlaySettings() {
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.overlay_settings)
+                .setItems(new String[] { S.t(R.string.overlay_editor), S.t(R.string.overlay_hud), S.t(R.string.overlay_analog) },
+                        (d, which) -> {
+                            if (which == 0) showTouchEditor();
+                            else if (which == 1) showHudSettings();
+                            else showAnalogSettings();
+                        }).show();
+    }
+
+    private void showHudSettings() {
+        boolean[] checked = new boolean[HUD_KEYS.length];
+        String[] labels = new String[HUD_KEYS.length];
+        for (int i = 0; i < HUD_KEYS.length; i++) { checked[i] = hudEnabled(i); labels[i] = S.t(HUD_LABELS[i]); }
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.hud_settings)
+                .setMultiChoiceItems(labels, checked, (d, which, value) -> {
+                    prefs.edit().putBoolean(HUD_KEYS[which], value).apply();
+                    updateHudMetrics();
+                }).setPositiveButton(R.string.btn_back, null).show();
+    }
+
+    private void showAnalogSettings() {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad, pad, 0);
+        android.widget.SeekBar stickSens = addSettingSlider(box, R.string.analog_stick_sensitivity, 25, 300,
+                Math.round(touchPad.stickSensitivity() * 100));
+        android.widget.SeekBar stickDz = addSettingSlider(box, R.string.analog_stick_deadzone, 0, 35,
+                Math.round(touchPad.stickDeadzone() * 100));
+        android.widget.SeekBar cameraSens = addSettingSlider(box, R.string.analog_camera_sensitivity, 25, 300,
+                Math.round(touchPad.cameraSensitivity() * 100));
+        android.widget.SeekBar cameraDz = addSettingSlider(box, R.string.analog_camera_deadzone, 0, 20,
+                Math.round(touchPad.cameraDeadzone() * 100));
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.analog_settings).setView(box)
+                .setPositiveButton(R.string.btn_back, (d, w) -> touchPad.setAnalogSettings(
+                        stickSens.getProgress() / 100f, stickDz.getProgress() / 100f,
+                        cameraSens.getProgress() / 100f, cameraDz.getProgress() / 100f))
+                .setNegativeButton(R.string.btn_cancel, null).show();
+    }
+
+    private android.widget.SeekBar addSettingSlider(LinearLayout parent, int labelRes, int min, int max, int value) {
+        TextView label = new TextView(this); label.setText(S.t(labelRes)); parent.addView(label);
+        android.widget.SeekBar bar = new android.widget.SeekBar(this);
+        bar.setMax(max - min); bar.setProgress(Math.max(0, Math.min(max - min, value - min)));
+        parent.addView(bar); return new OffsetSeekBar(bar, min).bar;
+    }
+
+    // Wraps a SeekBar's displayed 0..range progress with its real minimum.
+    private static final class OffsetSeekBar {
+        final android.widget.SeekBar bar;
+        OffsetSeekBar(android.widget.SeekBar source, int min) {
+            bar = source;
+            if (min != 0) {
+                bar.setTag(min);
+                bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                    public void onProgressChanged(android.widget.SeekBar b, int p, boolean user) { }
+                    public void onStartTrackingTouch(android.widget.SeekBar b) { }
+                    public void onStopTrackingTouch(android.widget.SeekBar b) { }
+                });
+            }
+        }
+    }
+
+    private void updateHudMetrics() {
+        if (hudView == null || !started) return;
+        StringBuilder out = new StringBuilder();
+        int count = nativePresentCount();
+        long now = SystemClock.elapsedRealtime();
+        if (lastFpsSampleMs == 0) { lastFpsSampleMs = now; lastPresentCount = count; }
+        long elapsed = now - lastFpsSampleMs;
+        if (elapsed >= 500) {
+            int frames = count - lastPresentCount;
+            measuredFps = frames >= 0 ? frames * 1000f / elapsed : 0f;
+            lastPresentCount = count; lastFpsSampleMs = now;
+        }
+        if (hudEnabled(0)) appendHud(out, S.f(R.string.hud_fps_value, measuredFps));
+        if (hudEnabled(1)) appendHud(out, S.f(R.string.hud_driver_value, driverDescription()));
+        if (hudEnabled(2)) appendHud(out, S.t(R.string.hud_renderer_value));
+        if (hudEnabled(3)) appendHud(out, S.f(R.string.hud_temp_value, "GPU", thermalTemp("gpu")));
+        if (hudEnabled(4)) appendHud(out, S.f(R.string.hud_temp_value, "CPU", thermalTemp("cpu")));
+        if (hudEnabled(5)) appendHud(out, S.f(R.string.hud_temp_value, "BAT", batteryTemp()));
+        if (hudEnabled(6)) appendHud(out, S.f(R.string.hud_load_value, "CPU", cpuLoad()));
+        if (hudEnabled(7)) appendHud(out, S.f(R.string.hud_load_value, "GPU", gpuLoad()));
+        if (hudEnabled(8)) appendHud(out, S.f(R.string.hud_battery_value, batteryLevel()));
+        hudView.setText(out.toString());
+        hudView.setVisibility(out.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void appendHud(StringBuilder out, String line) { if (out.length() > 0) out.append('\n'); out.append(line); }
+    private String driverDescription() {
+        String d = Launcher.get(prefs, "driver");
+        if ("turnip".equals(d)) return "Turnip";
+        if ("system".equals(d)) return "System Vulkan";
+        return "Auto (" + (getString(R.string.hud_driver_auto)) + ")";
+    }
+    private String thermalTemp(String wanted) {
+        try {
+            File root = new File("/sys/class/thermal");
+            File[] zones = root.listFiles((dir, name) -> name.startsWith("thermal_zone"));
+            if (zones == null) return "N/A";
+            for (File z : zones) {
+                String type = readSmall(new File(z, "type")).toLowerCase(java.util.Locale.ROOT);
+                if (!type.contains(wanted)) continue;
+                String raw = readSmall(new File(z, "temp")).trim();
+                if (raw.isEmpty()) continue;
+                float value = Float.parseFloat(raw);
+                if (Math.abs(value) > 1000f) value /= 1000f;
+                if (value > 0 && value < 150) return String.format(java.util.Locale.US, "%.1f°C", value);
+            }
+        } catch (Exception ignored) { }
+        return "N/A";
+    }
+    private String batteryTemp() {
+        try {
+            Intent i = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) return "N/A";
+            int t = i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1);
+            return t > 0 ? String.format(java.util.Locale.US, "%.1f°C", t / 10f) : "N/A";
+        } catch (Exception e) { return "N/A"; }
+    }
+    private String batteryLevel() {
+        try {
+            Intent i = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) return "N/A";
+            int level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+            return level >= 0 && scale > 0 ? (level * 100 / scale) + "%" : "N/A";
+        } catch (Exception e) { return "N/A"; }
+    }
+    private String cpuLoad() {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new java.io.FileInputStream("/proc/stat")))) {
+            String[] v = br.readLine().trim().split("\\s+");
+            long total = 0; for (int i = 1; i < v.length; i++) total += Long.parseLong(v[i]);
+            long idle = Long.parseLong(v[4]) + (v.length > 5 ? Long.parseLong(v[5]) : 0);
+            long dt = total - lastCpuTotal, di = idle - lastCpuIdle;
+            lastCpuTotal = total; lastCpuIdle = idle;
+            if (dt > 0) cpuLoadPercent = 100f * (dt - di) / dt;
+            return cpuLoadPercent >= 0 ? String.format(java.util.Locale.US, "%.0f%%", cpuLoadPercent) : "N/A";
+        } catch (Exception e) { return "N/A"; }
+    }
+    private String gpuLoad() {
+        String[] paths = { "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "/sys/class/kgsl/kgsl-3d0/busy_percent",
+                "/sys/devices/platform/ kgsl-3d0.0/gpu_busy_percentage", "/sys/class/devfreq/*/load" };
+        for (String path : paths) {
+            if (path.indexOf('*') >= 0) continue;
+            String v = readSmall(new File(path)).trim();
+            if (!v.isEmpty()) return v.endsWith("%") ? v : v + "%";
+        }
+        return "N/A";
+    }
+    private static String readSmall(File f) {
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(f)))) {
+            return br.readLine() == null ? "" : br.readLine();
+        } catch (Exception e) { return ""; }
     }
 
     /** OOM-safe reader for the last 100 lines of fc2recomp.log (at most 32 KiB). */
