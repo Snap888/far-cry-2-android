@@ -102,7 +102,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private boolean touchOverlayUserState;
     private TouchPad touchPad;
     private TextSink textSink;
-    private TextView kbdButton, padToggleButton, editControlsButton, editorSettingsButton, editorDeleteButton, editorAddButton;
+    private TextView kbdButton, padToggleButton, editControlsButton, editorSettingsButton, editorDeleteButton, editorAddButton, editorDoneButton;
     private boolean editorPadWasVisible;
     private int lastPresentCount; private long lastFpsSampleMs; private float measuredFps;
     private long lastCpuTotal, lastCpuIdle; private float cpuLoadPercent = -1f;
@@ -212,6 +212,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             if (!touchPad.removeSelected()) android.widget.Toast.makeText(this, R.string.touch_editor_select_delete, android.widget.Toast.LENGTH_SHORT).show();
         });
         editorAddButton = editorTool("＋", topTools, v -> showAddElementMenu());
+        editorDoneButton = editorTool("✓", topTools, v -> finishTouchEditor());
         kbdButton = new TextView(this);
         kbdButton.setText("\u2328");
         kbdButton.setTextSize(22);
@@ -925,6 +926,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         if (editorSettingsButton != null) editorSettingsButton.setVisibility(v);
         if (editorDeleteButton != null) editorDeleteButton.setVisibility(v);
         if (editorAddButton != null) editorAddButton.setVisibility(v);
+        if (editorDoneButton != null) editorDoneButton.setVisibility(v);
     }
 
     private void showTouchEditor() {
@@ -940,6 +942,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         showTouchEditorMenu();
     }
 
+    private void finishTouchEditor() {
+        if (touchPad == null) return;
+        touchPad.saveLayout();
+        touchPad.setEditMode(false);
+        setEditorToolsVisible(false);
+        if (editControlsButton != null) editControlsButton.setVisibility(View.VISIBLE);
+        if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
+    }
+
     private void showTouchEditorMenu() {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.touch_editor_title)
@@ -949,9 +960,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                         android.widget.Toast.makeText(this, R.string.touch_editor_saved, android.widget.Toast.LENGTH_SHORT).show();
                         showTouchEditorMenu();
                     } else {
-                        touchPad.saveLayout(); touchPad.setEditMode(false); setEditorToolsVisible(false);
-                        if (editControlsButton != null) editControlsButton.setVisibility(View.VISIBLE);
-                        if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
+                        finishTouchEditor();
                     }
                 }).setOnCancelListener(d -> { /* Keep editor active; controls remain freely movable. */ }).show();
     }
