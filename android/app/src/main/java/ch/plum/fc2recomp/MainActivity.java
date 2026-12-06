@@ -618,12 +618,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     private static final String[] HUD_KEYS = {
             "hud_fps", "hud_driver", "hud_renderer", "hud_gpu_temp", "hud_cpu_temp",
-            "hud_battery_temp", "hud_cpu_load", "hud_gpu_load", "hud_battery_level"
+            "hud_battery_temp", "hud_cpu_load", "hud_gpu_load", "hud_battery_level", "hud_battery_load"
     };
     private static final int[] HUD_LABELS = {
             R.string.hud_fps, R.string.hud_driver, R.string.hud_renderer, R.string.hud_gpu_temp,
             R.string.hud_cpu_temp, R.string.hud_battery_temp, R.string.hud_cpu_load,
-            R.string.hud_gpu_load, R.string.hud_battery_level
+            R.string.hud_gpu_load, R.string.hud_battery_level, R.string.hud_battery_load
     };
     private boolean hudEnabled(int i) { return prefs.getBoolean(HUD_KEYS[i], i == 0); }
 
@@ -696,6 +696,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         if (hudEnabled(6)) appendHud(out, S.f(R.string.hud_load_value, "CPU", cpuLoad()));
         if (hudEnabled(7)) appendHud(out, S.f(R.string.hud_load_value, "GPU", gpuLoad()));
         if (hudEnabled(8)) appendHud(out, S.f(R.string.hud_battery_value, batteryLevel()));
+        if (hudEnabled(9)) appendHud(out, S.f(R.string.hud_current_value, batteryCurrent()));
         hudView.setText(out.toString());
         hudView.setVisibility(out.length() == 0 ? View.GONE : View.VISIBLE);
     }
@@ -730,6 +731,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             if (i == null) return "N/A";
             int t = i.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1);
             return t > 0 ? String.format(java.util.Locale.US, "%.1f°C", t / 10f) : "N/A";
+        } catch (Exception e) { return "N/A"; }
+    }
+    private String batteryCurrent() {
+        try {
+            Intent i = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (i == null) return "N/A";
+            int ua = i.getIntExtra(android.os.BatteryManager.EXTRA_CURRENT_NOW, Integer.MIN_VALUE);
+            return ua == Integer.MIN_VALUE ? "N/A" : String.format(java.util.Locale.US, "%+.0f mA", ua / 1000f);
         } catch (Exception e) { return "N/A"; }
     }
     private String batteryLevel() {
