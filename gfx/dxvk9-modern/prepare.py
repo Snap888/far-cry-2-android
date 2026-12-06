@@ -62,9 +62,14 @@ replace(
 )
 replace(
     "src/vulkan/vulkan_loader.cpp",
+    '#include "vulkan_loader.h"\\n',
+    '#include "vulkan_loader.h"\\n'
+    '#ifdef __ANDROID__\\nextern "C" PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr();\\n#endif\\n',
+)
+replace(
+    "src/vulkan/vulkan_loader.cpp",
     "  LibraryLoader::LibraryLoader() {\\n    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();\\n  }",
     "  LibraryLoader::LibraryLoader() {\\n#ifdef __ANDROID__\\n"
-    "    extern PFN_vkGetInstanceProcAddr dxvk262AndroidGetInstanceProcAddr();\\n"
     "    m_getInstanceProcAddr = dxvk262AndroidGetInstanceProcAddr();\\n"
     "#else\\n"
     "    std::tie(m_library, m_getInstanceProcAddr) = loadVulkanLibrary();\\n"
