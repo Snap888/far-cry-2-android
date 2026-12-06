@@ -111,4 +111,7 @@
     <string name="analog_mode_wasd">Клавиши WASD</string>
     <string name="analog_mode_right_stick">Виртуальный правый стик</string>
     <string name="analog_mode_mouse">Мышиный обзор</string>
+    <string name="touch_editor_behavior">Режим кнопки</string>
+    <string name="touch_editor_hold">Удерживать при нажатии</string>
+    <string name="touch_editor_toggle">Переключать нажатием</string>
 </resources>
