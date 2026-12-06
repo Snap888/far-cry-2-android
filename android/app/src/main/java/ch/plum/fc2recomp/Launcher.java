@@ -35,6 +35,8 @@ final class Launcher {
         String jitCacheInfo();
         void copyLog();
         void manageDrivers();
+        void importSaves();
+        void exportSaves();
         void quit();
     }
 
@@ -201,6 +203,7 @@ final class Launcher {
         play.setAlpha(ready ? 1f : 0.35f);
         panel.addView(play);
         panel.addView(button(S.t(ready ? R.string.btn_reimport : R.string.btn_import), !ready, x -> showImport()));
+        panel.addView(button(S.t(R.string.btn_saves), false, x -> showSaves()));
         panel.addView(button(S.t(R.string.btn_settings), false, x -> showSettings()));
         panel.addView(button(S.t(R.string.btn_quit), false, x -> act.quit()));
         panel.getChildAt(ready ? 0 : 1).requestFocus();
@@ -218,6 +221,20 @@ final class Launcher {
         panel.addView(button(S.t(R.string.btn_pick_zip), false, x -> act.importZip()));
         panel.addView(button(S.t(R.string.btn_back), false, x -> showMain()));
         f.requestFocus();
+    }
+
+    void showSaves() {
+        leave();
+        page = "saves";
+        panel.removeAllViews();
+        TextView info = text(S.t(R.string.saves_info), 13, DIM, false);
+        info.setPadding(dp(4), 0, dp(4), dp(10));
+        panel.addView(info);
+        View imp = button(S.t(R.string.saves_import), true, x -> act.importSaves());
+        panel.addView(imp);
+        panel.addView(button(S.t(R.string.saves_export), false, x -> act.exportSaves()));
+        panel.addView(button(S.t(R.string.btn_back), false, x -> showMain()));
+        imp.requestFocus();
     }
 
     // settings: key, labelRes, values (stored), labelsRes (0 = native language names)
@@ -245,6 +262,7 @@ final class Launcher {
         switch (page) {
             case "settings": showSettings(); break;
             case "import": showImport(); break;
+            case "saves": showSaves(); break;
             default: showMain();
         }
     }
