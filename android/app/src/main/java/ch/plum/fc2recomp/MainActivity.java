@@ -488,6 +488,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             // Release latched and momentary virtual controls before the game loses focus.
             if (touchPad != null) touchPad.reset();
             java.util.Arrays.fill(touchState, 0);
+            // Drop physical controller state too: Android may not deliver matching key-up
+            // or axis events while this activity is in the background.
+            for (int i = 0; i < physPads.size(); i++) java.util.Arrays.fill(physPads.valueAt(i), 0);
+            for (int i = 0; i < physDigTrig.size(); i++) java.util.Arrays.fill(physDigTrig.valueAt(i), 0);
             sendMergedPad();
             surfaceLookPointer = -1;
             nativePause(true);
@@ -923,6 +927,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         if (started) {
             if (touchPad != null) touchPad.reset();
             java.util.Arrays.fill(touchState, 0);
+            for (int i = 0; i < physPads.size(); i++) java.util.Arrays.fill(physPads.valueAt(i), 0);
+            for (int i = 0; i < physDigTrig.size(); i++) java.util.Arrays.fill(physDigTrig.valueAt(i), 0);
             sendMergedPad();
             nativePause(true);
         }
