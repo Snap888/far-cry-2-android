@@ -65,4 +65,7 @@
     <string name="touch_editor_saved">Steuerungslayout gespeichert.</string>
     <string name="touch_editor_hint">Ziehe Tasten zum Verschieben. Wähle eine Taste und ändere dann ihre Größe.</string>
     <string name="touch_editor_hide">Menü ausblenden (weiter bearbeiten)</string>
+    <string name="touch_editor_settings">Elementeinstellungen</string>
+    <string name="touch_editor_size">Elementgröße</string>
+    <string name="touch_editor_opacity">Deckkraft</string>
 </resources>
