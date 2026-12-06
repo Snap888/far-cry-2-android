@@ -20,8 +20,7 @@ set(S "${DXVK262_SOURCE}/src")
 file(GLOB UTIL "${S}/util/*.cpp" "${S}/util/com/*.cpp" "${S}/util/config/*.cpp"
   "${S}/util/log/*.cpp" "${S}/util/sha1/*.c" "${S}/util/sha1/*.cpp" "${S}/util/sync/*.cpp")
 list(FILTER UTIL EXCLUDE REGEX "util_gdi.cpp$")
-list(APPEND UTIL "${S}/util/platform/util_env_linux.cpp" "${S}/util/platform/util_luid_linux.cpp"
-  "${S}/util/platform/util_string_linux.cpp" "${S}/util/platform/thread_native.cpp")
+# DXVK 2.6.2 moved platform-specific utility implementations into shared src/util files.
 file(GLOB GRAPHICS "${S}/dxso/*.cpp" "${S}/spirv/*.cpp" "${S}/vulkan/*.cpp"
   "${S}/dxvk/*.cpp" "${S}/dxvk/hud/*.cpp" "${S}/d3d9/*.cpp" "${S}/wsi/*.cpp")
 list(FILTER GRAPHICS EXCLUDE REGEX "dxvk_open(vr|xr).cpp$|wsi_edid.cpp$")
