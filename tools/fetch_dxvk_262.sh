@@ -15,7 +15,7 @@ if [ -d "$DEST/.git" ]; then
   exit 1
 fi
 mkdir -p "$(dirname "$DEST")"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v2.6.2 https://github.com/doitsujin/dxvk.git "$DEST"
+git -c advice.detachedHead=false clone -q --depth 1 --recurse-submodules --shallow-submodules --branch v2.6.2 https://github.com/doitsujin/dxvk.git "$DEST"
 ACTUAL=$(git -C "$DEST" rev-parse HEAD)
 if [ "$ACTUAL" != "$PIN" ]; then
   echo "DXVK 2.6.2 pin mismatch: expected $PIN, got $ACTUAL" >&2
