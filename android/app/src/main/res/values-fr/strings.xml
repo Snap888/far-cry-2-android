@@ -65,4 +65,7 @@
     <string name="touch_editor_saved">Disposition des commandes enregistrée.</string>
     <string name="touch_editor_hint">Faites glisser les boutons pour les déplacer. Sélectionnez-en un pour modifier sa taille.</string>
     <string name="touch_editor_hide">Masquer le menu (continuer)</string>
+    <string name="touch_editor_settings">Paramètres de l’élément</string>
+    <string name="touch_editor_size">Taille de l’élément</string>
+    <string name="touch_editor_opacity">Opacité</string>
 </resources>
