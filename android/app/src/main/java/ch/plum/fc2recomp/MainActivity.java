@@ -101,7 +101,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private boolean touchOverlayUserState;
     private TouchPad touchPad;
     private TextSink textSink;
-    private TextView kbdButton, padToggleButton, editControlsButton;
+    private TextView kbdButton, padToggleButton, editControlsButton, editorSettingsButton, editorDeleteButton, editorAddButton;
     private boolean editorPadWasVisible;
     private static MainActivity current;
 
@@ -204,6 +204,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         editControlsButton.setVisibility(View.GONE);
         editControlsButton.setOnClickListener(v -> showTouchEditor());
         topTools.addView(editControlsButton);
+        editorSettingsButton = editorTool("⚙️", topTools, v -> showSelectedElementSettings());
+        editorDeleteButton = editorTool("🗑️", topTools, v -> {
+            if (!touchPad.removeSelected()) android.widget.Toast.makeText(this, R.string.touch_editor_select_delete, android.widget.Toast.LENGTH_SHORT).show();
+        });
+        editorAddButton = editorTool("＋", topTools, v -> showAddElementMenu());
         kbdButton = new TextView(this);
         kbdButton.setText("\u2328");
         kbdButton.setTextSize(22);
@@ -721,63 +726,107 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateTouchPad();
         sendMergedPad();
     }
+    private TextView editorTool(String glyph, LinearLayout parent, View.OnClickListener click) {
+        TextView b = new TextView(this);
+        b.setText(glyph); b.setTextSize(22); b.setTextColor(Color.WHITE);
+        b.setPadding(12, 12, 12, 12); b.setVisibility(View.GONE); b.setOnClickListener(click);
+        parent.addView(b); return b;
+    }
+
+    private void setEditorToolsVisible(boolean visible) {
+        int v = visible ? View.VISIBLE : View.GONE;
+        if (editorSettingsButton != null) editorSettingsButton.setVisibility(v);
+        if (editorDeleteButton != null) editorDeleteButton.setVisibility(v);
+        if (editorAddButton != null) editorAddButton.setVisibility(v);
+    }
+
     private void showTouchEditor() {
         if (touchPad == null) return;
         if (!touchPad.isEditMode()) editorPadWasVisible = touchPad.getVisibility() == View.VISIBLE;
         touchPad.setVisibility(View.VISIBLE);
         touchPad.setEditMode(true);
-        final String[] actions = {
-                S.t(R.string.touch_editor_add), S.t(R.string.touch_editor_delete),
-                S.t(R.string.touch_editor_larger), S.t(R.string.touch_editor_smaller),
-                S.t(R.string.touch_editor_save), S.t(R.string.touch_editor_hide), S.t(R.string.touch_editor_done)
-        };
+        setEditorToolsVisible(true);
+        showTouchEditorMenu();
+    }
+
+    private void showTouchEditorMenu() {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.touch_editor_title)
-                .setItems(actions, (dialog, which) -> {
+                .setItems(new String[] { S.t(R.string.touch_editor_save), S.t(R.string.touch_editor_done) }, (d, which) -> {
                     if (which == 0) {
-                        final String[] names = {
-                                S.t(R.string.touch_high), S.t(R.string.touch_lock), "A", "B", "X", "Y", "LB", "RB",
-                                "☰", "◫", "L3", "▲", "▼", "◀", "▶"
-                        };
-                        final int[] bits = {
-                                TouchPad.RT, TouchPad.LT, TouchPad.A, TouchPad.B, TouchPad.X, TouchPad.Y,
-                                TouchPad.LB, TouchPad.RB, TouchPad.START, TouchPad.BACK, TouchPad.L3,
-                                TouchPad.DUP, TouchPad.DDOWN, TouchPad.DLEFT, TouchPad.DRIGHT
-                        };
-                        new android.app.AlertDialog.Builder(this).setTitle(R.string.touch_editor_add)
-                                .setItems(names, (d, index) -> {
-                                    if (!touchPad.addButton(names[index], bits[index]))
-                                        android.widget.Toast.makeText(this, R.string.touch_editor_limit, android.widget.Toast.LENGTH_SHORT).show();
-                                    showTouchEditor();
-                                }).show();
-                    } else if (which == 1) {
-                        if (!touchPad.removeSelected())
-                            android.widget.Toast.makeText(this, R.string.touch_editor_select_delete, android.widget.Toast.LENGTH_SHORT).show();
-                        showTouchEditor();
-                    } else if (which == 2) {
-                        if (!touchPad.adjustSelectedSize(1.15f))
-                            android.widget.Toast.makeText(this, R.string.touch_editor_select_size, android.widget.Toast.LENGTH_SHORT).show();
-                        showTouchEditor();
-                    } else if (which == 3) {
-                        if (!touchPad.adjustSelectedSize(0.87f))
-                            android.widget.Toast.makeText(this, R.string.touch_editor_select_size, android.widget.Toast.LENGTH_SHORT).show();
-                        showTouchEditor();
-                    } else if (which == 4) {
                         touchPad.saveLayout();
                         android.widget.Toast.makeText(this, R.string.touch_editor_saved, android.widget.Toast.LENGTH_SHORT).show();
-                        showTouchEditor();
-                    } else if (which == 5) {
-                        // Close only the tool menu; keep edit mode active so controls can be selected and dragged.
+                        showTouchEditorMenu();
                     } else {
-                        touchPad.saveLayout();
-                        touchPad.setEditMode(false);
+                        touchPad.saveLayout(); touchPad.setEditMode(false); setEditorToolsVisible(false);
                         if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
                     }
-                }).setOnCancelListener(d -> {
-                    touchPad.saveLayout(); touchPad.setEditMode(false);
-                    if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
-                })
-                .show();
+                }).setOnCancelListener(d -> { /* Keep editor active; controls remain freely movable. */ }).show();
+    }
+
+    private static final String[] EDITOR_ACTION_NAMES = {
+            "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "L3", "R3",
+            "D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right", "START", "BACK", "Left Stick", "Right Stick"
+    };
+    private static final int[] EDITOR_ACTION_BITS = {
+            TouchPad.A, TouchPad.B, TouchPad.X, TouchPad.Y, TouchPad.LB, TouchPad.RB,
+            TouchPad.LT, TouchPad.RT, TouchPad.L3, TouchPad.R3, TouchPad.DUP, TouchPad.DDOWN,
+            TouchPad.DLEFT, TouchPad.DRIGHT, TouchPad.START, TouchPad.BACK, TouchPad.STICK_L, TouchPad.STICK_R
+    };
+
+    private void showAddElementMenu() {
+        if (!touchPad.isEditMode()) showTouchEditor();
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.touch_editor_add)
+                .setItems(EDITOR_ACTION_NAMES, (d, index) -> {
+                    String label = EDITOR_ACTION_NAMES[index];
+                    if (EDITOR_ACTION_BITS[index] == TouchPad.LT) label = S.t(R.string.touch_lock);
+                    if (EDITOR_ACTION_BITS[index] == TouchPad.RT) label = S.t(R.string.touch_high);
+                    if (!touchPad.addButton(label, EDITOR_ACTION_BITS[index]))
+                        android.widget.Toast.makeText(this, R.string.touch_editor_limit, android.widget.Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void showSelectedElementSettings() {
+        String current = touchPad.selectedLabel();
+        if (current == null) {
+            android.widget.Toast.makeText(this, R.string.touch_editor_select_size, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.LinearLayout panel = new android.widget.LinearLayout(this);
+        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(18 * getResources().getDisplayMetrics().density);
+        panel.setPadding(pad, pad, pad, 0);
+        android.widget.Spinner action = new android.widget.Spinner(this);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, EDITOR_ACTION_NAMES);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        action.setAdapter(adapter);
+        int selected = 0;
+        for (int i = 0; i < EDITOR_ACTION_BITS.length; i++) if (EDITOR_ACTION_BITS[i] == touchPad.selectedBit()) { selected = i; break; }
+        action.setSelection(selected);
+        panel.addView(action);
+        android.widget.TextView sizeLabel = new android.widget.TextView(this);
+        sizeLabel.setText(R.string.touch_editor_size);
+        panel.addView(sizeLabel);
+        android.widget.SeekBar size = new android.widget.SeekBar(this);
+        size.setMax(100);
+        size.setProgress(Math.max(0, Math.min(100, Math.round((touchPad.selectedSize() - 0.025f) / 0.135f * 100f))));
+        panel.addView(size);
+        android.widget.TextView opacityLabel = new android.widget.TextView(this);
+        opacityLabel.setText(R.string.touch_editor_opacity);
+        panel.addView(opacityLabel);
+        android.widget.SeekBar opacity = new android.widget.SeekBar(this);
+        opacity.setMax(100); opacity.setProgress(Math.round(touchPad.selectedOpacity() * 100f));
+        panel.addView(opacity);
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.touch_editor_settings).setView(panel)
+                .setPositiveButton(R.string.btn_back, (d, w) -> {
+                    int i = action.getSelectedItemPosition();
+                    touchPad.setSelectedAction(EDITOR_ACTION_NAMES[i], EDITOR_ACTION_BITS[i]);
+                    touchPad.setSelectedSize(0.025f + size.getProgress() / 100f * 0.135f);
+                    touchPad.setSelectedOpacity(Math.max(8, opacity.getProgress()) / 100f);
+                    touchPad.saveLayout();
+                }).setNegativeButton(R.string.btn_cancel, null).create();
+        dlg.show();
     }
 
     /** Shows the touch pad per user toggle or setting ("auto": only without a physical controller). */
