@@ -24,7 +24,7 @@ list(APPEND UTIL "${S}/util/platform/util_env_linux.cpp" "${S}/util/platform/uti
   "${S}/util/platform/util_string_linux.cpp" "${S}/util/platform/thread_native.cpp")
 file(GLOB GRAPHICS "${S}/dxso/*.cpp" "${S}/spirv/*.cpp" "${S}/vulkan/*.cpp"
   "${S}/dxvk/*.cpp" "${S}/dxvk/hud/*.cpp" "${S}/d3d9/*.cpp" "${S}/wsi/*.cpp")
-list(FILTER GRAPHICS EXCLUDE REGEX "dxvk_open(vr|xr).cpp$")
+list(FILTER GRAPHICS EXCLUDE REGEX "dxvk_open(vr|xr).cpp$|wsi_edid.cpp$")
 add_library(ac_dxvk9_262 STATIC ${UTIL} ${GRAPHICS} ${CMAKE_CURRENT_SOURCE_DIR}/android_wsi.cpp)
 target_compile_features(ac_dxvk9_262 PUBLIC cxx_std_17)
 target_compile_definitions(ac_dxvk9_262 PUBLIC DXVK_NATIVE DXVK_PLATFORM_LINUX DXVK_WSI_ANDROID NOMINMAX VK_USE_PLATFORM_ANDROID_KHR)
