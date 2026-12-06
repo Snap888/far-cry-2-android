@@ -82,6 +82,7 @@ public class TouchPad extends View {
     private float stickSensitivity = 1.0f, cameraSensitivity = 1.0f, stickDeadzone = 0.12f, cameraDeadzone = 0.035f;
     private String movementMode = "stick", cameraMode = "stick";
     private int wasdState;
+    private boolean cameraInvertY;
 
     void refreshLabels() {
         for (Btn b : btns) {
@@ -119,6 +120,7 @@ public class TouchPad extends View {
         cameraDeadzone = layoutPrefs.getFloat("touch_camera_deadzone", 0.035f);
         movementMode = layoutPrefs.getString("touch_movement_mode", "stick");
         cameraMode = layoutPrefs.getString("touch_camera_mode", "stick");
+        cameraInvertY = layoutPrefs.getBoolean("touch_camera_invert_y", false);
         loadLayout();
         ring.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -204,7 +206,7 @@ public class TouchPad extends View {
                         float rawDx = x - camX, rawDy = y - camY;
                         float vx = rawDx / dt, vy = rawDy / dt;
                         camDx = camDx * 0.45f + vx * 0.55f; camDy = camDy * 0.45f + vy * 0.55f;
-                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity);
+                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
                         camX = x; camY = y; camLast = e.getEventTime();
                     } else if (pid == fireAimPointer && camPointer < 0) {
                         float dt = Math.max(6f, e.getEventTime() - fireAimLast);
@@ -358,6 +360,8 @@ public class TouchPad extends View {
     }
     String movementMode(){ return movementMode; }
     String cameraMode(){ return cameraMode; }
+    boolean cameraInvertY(){ return cameraInvertY; }
+    void setCameraInvertY(boolean value){ cameraInvertY=value; layoutPrefs.edit().putBoolean("touch_camera_invert_y",value).apply(); }
     private void releaseWasd(){ int[] keys={87,83,65,68}; for(int i=0;i<4;i++) if((wasdState&(1<<i))!=0) listener.onKey(keys[i],false); wasdState=0; }
 
     void setAnalogSettings(float stickSens, float stickDz, float cameraSens, float cameraDz) {
@@ -414,7 +418,7 @@ public class TouchPad extends View {
             float scale = speed > 0.0001f ? adjusted / speed * cameraSensitivity : 0f;
             if (cameraMode.equals("stick")) {
                 rx = clamp(camDx * scale / 0.85f * 32767f);
-                ry = clamp(-camDy * scale / 0.85f * 32767f);
+                ry = clamp((cameraInvertY ? camDy : -camDy) * scale / 0.85f * 32767f);
             }
         }
         if (movementMode.equals("wasd")) {
