@@ -742,10 +742,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     private void showTouchEditor() {
         if (touchPad == null) return;
-        if (!touchPad.isEditMode()) editorPadWasVisible = touchPad.getVisibility() == View.VISIBLE;
-        touchPad.setVisibility(View.VISIBLE);
-        touchPad.setEditMode(true);
-        setEditorToolsVisible(true);
+        if (!touchPad.isEditMode()) {
+            editorPadWasVisible = touchPad.getVisibility() == View.VISIBLE;
+            touchPad.setVisibility(View.VISIBLE);
+            touchPad.setEditMode(true);
+            setEditorToolsVisible(true);
+            return;
+        }
         showTouchEditorMenu();
     }
 
