@@ -75,6 +75,7 @@ public class TouchPad extends View {
     private int editPointer = -1;
     private float editOffsetX, editOffsetY;
     private final SharedPreferences layoutPrefs;
+    private float stickSensitivity = 1.0f, cameraSensitivity = 1.0f, stickDeadzone = 0.12f, cameraDeadzone = 0.035f;
 
     void refreshLabels() {
         for (Btn b : btns) {
@@ -106,6 +107,10 @@ public class TouchPad extends View {
         super(c);
         listener = l;
         layoutPrefs = c.getSharedPreferences("launcher", Context.MODE_PRIVATE);
+        stickSensitivity = layoutPrefs.getFloat("touch_stick_sens", 1.0f);
+        cameraSensitivity = layoutPrefs.getFloat("touch_camera_sens", 1.0f);
+        stickDeadzone = layoutPrefs.getFloat("touch_stick_deadzone", 0.12f);
+        cameraDeadzone = layoutPrefs.getFloat("touch_camera_deadzone", 0.035f);
         loadLayout();
         ring.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -323,6 +328,23 @@ public class TouchPad extends View {
         } catch (Exception ex) { android.util.Log.e("TouchPad", "load layout", ex); }
     }
 
+    void setAnalogSettings(float stickSens, float stickDz, float cameraSens, float cameraDz) {
+        stickSensitivity = Math.max(0.25f, Math.min(3.0f, stickSens));
+        stickDeadzone = Math.max(0f, Math.min(0.35f, stickDz));
+        cameraSensitivity = Math.max(0.25f, Math.min(3.0f, cameraSens));
+        cameraDeadzone = Math.max(0f, Math.min(0.20f, cameraDz));
+        layoutPrefs.edit()
+                .putFloat("touch_stick_sens", stickSensitivity)
+                .putFloat("touch_stick_deadzone", stickDeadzone)
+                .putFloat("touch_camera_sens", cameraSensitivity)
+                .putFloat("touch_camera_deadzone", cameraDeadzone).apply();
+        report(); invalidate();
+    }
+    float stickSensitivity() { return stickSensitivity; }
+    float stickDeadzone() { return stickDeadzone; }
+    float cameraSensitivity() { return cameraSensitivity; }
+    float cameraDeadzone() { return cameraDeadzone; }
+
     void reset() {
         stickPointer = camPointer = pendingPointer = fireAimPointer = -1;
         camDx = camDy = 0;
@@ -344,11 +366,20 @@ public class TouchPad extends View {
         if (stickPointer >= 0) {
             float r = stickRadius(), dx = (stickX - stickX0) / r, dy = (stickY - stickY0) / r;
             float len = (float) Math.hypot(dx, dy);
-            if (len > 1f) { dx /= len; dy /= len; }
+            if (len <= stickDeadzone) { dx = 0f; dy = 0f; }
+            else {
+                float magnitude = Math.min(1f, (len - stickDeadzone) / Math.max(0.001f, 1f - stickDeadzone));
+                float scale = magnitude / Math.max(0.001f, len) * stickSensitivity;
+                dx *= scale; dy *= scale;
+            }
             lx = clamp(dx * 32767f); ly = clamp(-dy * 32767f);
         }
-        if (camPointer >= 0 || fireAimPointer >= 0) {   // ~0.85 px/ms of drag = full deflection
-            rx = clamp(camDx / 0.85f * 32767f); ry = clamp(-camDy / 0.85f * 32767f);
+        if (camPointer >= 0 || fireAimPointer >= 0) {
+            float speed = (float) Math.hypot(camDx, camDy);
+            float adjusted = speed <= cameraDeadzone ? 0f : speed - cameraDeadzone;
+            float scale = speed > 0.0001f ? adjusted / speed * cameraSensitivity : 0f;
+            rx = clamp(camDx * scale / 0.85f * 32767f);
+            ry = clamp(-camDy * scale / 0.85f * 32767f);
         }
         if (buttons != lastButtons || lt != lastLt || rt != lastRt || lx != lastLx || ly != lastLy || rx != lastRx || ry != lastRy) {
             lastButtons = buttons; lastLt = lt; lastRt = rt; lastLx = lx; lastLy = ly; lastRx = rx; lastRy = ry;
