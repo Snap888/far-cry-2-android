@@ -33,6 +33,11 @@ int32_t tm_main_os_tid(void);
 }
 static std::mutex g_d3d_bridge_mu;
 
+#ifdef __ANDROID__
+extern "C" void dxvk262AndroidSetWindow(ANativeWindow*) __attribute__((weak));
+extern "C" void dxvk262AndroidSetRenderSize(uint32_t, uint32_t) __attribute__((weak));
+#endif
+
 static constexpr uint32_t kMethodBase = 0x7e000000u;
 static constexpr uint32_t kKinds = 16, kMaxMethods = 119;
 static constexpr uint32_t kSizes[kKinds] = {0, 17, 119, 22, 22, 17, 14, 14, 5, 5, 5, 6, 8, 10, 22, 11};
@@ -422,7 +427,15 @@ extern "C" void ac_d3d9_register(void) {
 /* Platform side (Android surface / host test window). */
 extern "C" void ac_d3d9_set_window(void* window, int available) {
     setD3D9HostWindow(static_cast<ANativeWindow*>(window));
+#ifdef __ANDROID__
+    if (dxvk262AndroidSetWindow) dxvk262AndroidSetWindow(static_cast<ANativeWindow*>(window));
+#endif
     acknowledgeD3D9Surface(available != 0);
 }
 extern "C" int ac_d3d9_wants_surface(void) { return d3d9RequestsSurface() ? 1 : 0; }
-extern "C" void ac_d3d9_set_render_size(unsigned w, unsigned h) { setD3D9RenderSize(w, h); }
+extern "C" void ac_d3d9_set_render_size(unsigned w, unsigned h) {
+    setD3D9RenderSize(w, h);
+#ifdef __ANDROID__
+    if (dxvk262AndroidSetRenderSize) dxvk262AndroidSetRenderSize(w, h);
+#endif
+}
