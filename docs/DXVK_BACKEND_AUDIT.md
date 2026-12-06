@@ -179,3 +179,24 @@ A candidate is not promoted until:
 
 - The existing APK workflow only runs automatically on pushes to `main`; it supports manual dispatch and pull requests to `main`.
 - The working feature branch is added to the push filter so its baseline and subsequent integration commits can be built by CI without opening a premature pull request.
+
+
+## Upstream source pin and WSI API compatibility
+
+Verified upstream tag commits:
+- DXVK 2.6.2 tag `v2.6.2` resolves to commit `9d6f54a1ade20d1d27dd421024717a636f3d8c68`.
+- DXVK 2.7.1 tag `v2.7.1` resolves to commit `c3dd74be6baec53786d4e064a572185b70347a17`.
+
+The 2.6.2 native build has an explicit SDL3/SDL2/GLFW WSI dependency in upstream `meson.build`; the repository's Android WSI is not one of those upstream backends. The 2.6.2 WSI API uses a `WsiDriver` interface with a virtual driver object and a different `createSurface` signature from the current 1.9.2b Android WSI free-function implementation. Therefore the WSI port is a real adapter rewrite, not a filename copy or simple compile-definition change.
+
+The upstream 2.6.2 Meson file contains x86 SIMD flags, but adds only compiler-supported arguments via `get_supported_arguments`; do not treat those flags alone as a definitive ARM64 blocker. The repository's CMake build still needs its own source list, generated headers, and platform definitions.
+
+## Next concrete implementation sequence
+
+1. Create a separate `work/dxvk9-2.6.2-source` prepared tree with exact commit pin; do not reuse or overwrite `work/dxvk9-source`.
+2. Port the current Android driver-selection bridge and Android `ANativeWindow` lifecycle into a 2.6.2 `WsiDriver` implementation.
+3. Port only required Android/ARM64 patches, one patch group at a time: compiler/platform, Vulkan feature negotiation, Android loader, swapchain/surface lifecycle, driver workarounds, logging and pipeline cache.
+4. Add a separate static target (e.g. `ac_dxvk9_262`) while retaining `ac_dxvk9` 1.9.2b. Do not make the candidate the default until it passes the acceptance gates.
+5. Add a runtime/launcher backend selector only after both static targets can coexist without symbol collisions or duplicate global DXVK state.
+6. For 1.9.2b optimization, first capture the baseline and test `AC_VB_SHADOW=0`, `AC_FRAME_LOG=0`, and the existing pipeline-cache behavior independently. Then change one hot path per commit.
+
