@@ -156,6 +156,13 @@ JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeSetSurface(JNIE
     if (w) ANativeWindow_release(w);
 }
 
+extern const char* acGetLoadedVulkanDriver(void);
+JNIEXPORT jstring JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeDriverInfo(JNIEnv *env, jclass c) {
+    (void)c;
+    const char* name = acGetLoadedVulkanDriver();
+    return (*env)->NewStringUTF(env, name ? name : "Unknown");
+}
+
 JNIEXPORT jint JNICALL Java_ch_plum_fc2recomp_MainActivity_nativePresentCount(JNIEnv *env, jclass c) {
     (void)env; (void)c;
     return (jint)tm_gfx_present_count();
