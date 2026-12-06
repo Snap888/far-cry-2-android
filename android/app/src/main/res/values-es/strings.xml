@@ -113,4 +113,5 @@
     <string name="touch_editor_behavior">Comportamiento del botón</string>
     <string name="touch_editor_hold">Mantener al pulsar</string>
     <string name="touch_editor_toggle">Alternar al tocar</string>
+    <string name="analog_invert_camera_y">Invertir eje Y de la cámara</string>
 </resources>
