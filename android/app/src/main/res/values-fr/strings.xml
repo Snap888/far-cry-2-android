@@ -103,4 +103,11 @@
     <string name="driver_next_launch">Le choix sera appliqué au prochain lancement du jeu</string>
     <string name="driver_import_failed">Échec de l’importation du pilote : %1$s</string>
     <string name="driver_installed">Installé : %1$s</string>
+    <string name="analog_movement_mode">Mode de déplacement</string>
+    <string name="analog_movement_mode">Mode de déplacement</string>
+    <string name="analog_camera_mode">Mode de caméra</string>
+    <string name="analog_mode_stick">Stick gauche virtuel</string>
+    <string name="analog_mode_wasd">Touches WASD</string>
+    <string name="analog_mode_right_stick">Stick droit virtuel</string>
+    <string name="analog_mode_mouse">Vue à la souris</string>
 </resources>
