@@ -556,7 +556,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private void pickDriverZip() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/zip");
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/zip", "application/x-zip-compressed", "application/octet-stream" });
         try { startActivityForResult(i, REQ_DRIVER_ZIP); }
         catch (Exception e) { android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show(); }
     }
