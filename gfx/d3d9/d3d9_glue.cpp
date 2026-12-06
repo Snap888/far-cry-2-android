@@ -66,10 +66,18 @@ static uint32_t dispatchD3D9Serialized(uint32_t kind, uint32_t method,
     }
     if (creatingDevice && result == 0) {
         const bool multithreaded = (args[4] & 0x4u) != 0;
-        g_d3d_multithreaded.store(multithreaded ? 1 : 0, std::memory_order_release);
+        if (multithreaded) {
+            g_d3d_multithreaded.store(1, std::memory_order_release);
+        } else {
+            int unknown = -1;
+            g_d3d_multithreaded.compare_exchange_strong(
+                unknown, 0, std::memory_order_release, std::memory_order_relaxed);
+        }
+        const bool mutexEnabled = forceMutex
+            || g_d3d_multithreaded.load(std::memory_order_acquire) != 0;
         TM_INFO("D3D9 CreateDevice: %s access; bridge mutex %s",
                 multithreaded ? "multithreaded" : "single-threaded",
-                (multithreaded || forceMutex) ? "enabled" : "bypassed");
+                mutexEnabled ? "enabled" : "bypassed");
     }
     return result;
 }
