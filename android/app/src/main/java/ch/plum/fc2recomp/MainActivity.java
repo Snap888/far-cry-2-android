@@ -966,12 +966,22 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         movement.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[] { S.t(R.string.analog_mode_stick), S.t(R.string.analog_mode_wasd) }));
         movement.setSelection(touchPad.movementMode().equals("wasd") ? 1 : 0); box.addView(movement);
+        android.widget.CheckBox aimAssistInput = new android.widget.CheckBox(this);
+        aimAssistInput.setText(R.string.analog_aim_assist_input);
+        aimAssistInput.setChecked(touchPad.aimAssistInputEnabled());
+        box.addView(aimAssistInput);
+        android.widget.TextView aimAssistNote = new android.widget.TextView(this);
+        aimAssistNote.setText(R.string.analog_aim_assist_note);
+        box.addView(aimAssistNote);
         android.widget.TextView cameraLabel = new android.widget.TextView(this);
         cameraLabel.setText(R.string.analog_camera_mode); box.addView(cameraLabel);
         android.widget.Spinner camera = new android.widget.Spinner(this);
         camera.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
                 new String[] { S.t(R.string.analog_mode_right_stick), S.t(R.string.analog_mode_mouse) }));
-        camera.setSelection(touchPad.cameraMode().equals("mouse") ? 1 : 0); box.addView(camera);
+        camera.setSelection(touchPad.cameraMode().equals("mouse") ? 1 : 0);
+        camera.setEnabled(!aimAssistInput.isChecked());
+        aimAssistInput.setOnCheckedChangeListener((button, checked) -> { camera.setEnabled(!checked); if (checked) camera.setSelection(0); });
+        box.addView(camera);
         android.widget.CheckBox invertY = new android.widget.CheckBox(this);
         invertY.setText(R.string.analog_invert_camera_y);
         invertY.setChecked(touchPad.cameraInvertY()); box.addView(invertY);
@@ -980,6 +990,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     touchPad.setAnalogSettings(
                         (stickSens.getProgress() + (Integer) stickSens.getTag()) / 100f, (stickDz.getProgress() + (Integer) stickDz.getTag()) / 100f,
                         (cameraSens.getProgress() + (Integer) cameraSens.getTag()) / 100f, (cameraDz.getProgress() + (Integer) cameraDz.getTag()) / 100f);
+                    touchPad.setAimAssistInput(aimAssistInput.isChecked());
                     touchPad.setControlModes(movement.getSelectedItemPosition() == 1 ? "wasd" : "stick",
                             camera.getSelectedItemPosition() == 1 ? "mouse" : "stick");
                     touchPad.setCameraInvertY(invertY.isChecked());
