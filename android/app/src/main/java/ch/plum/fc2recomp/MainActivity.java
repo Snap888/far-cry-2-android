@@ -83,18 +83,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private static boolean started;      // the game runs once per process, whatever happens to the activity
     private boolean surfaceReady, startPending, overlayPinned, resumed;
 
-    // Touch = mouse cursor (see onCreate): delayed press, minimum hold
-    private float touchX, touchY;
-    private float cameraMouseX = 0.5f, cameraMouseY = 0.5f;
-    private boolean cameraMouseInitialized;
-    private boolean touchDown, touchUpPending;
-    private long touchDownAt;
-    private final Runnable touchRelease = () -> { touchDown = false; touchUpPending = false; nativeMouse(touchX, touchY, 0, 0); };
-    private final Runnable touchPress = () -> {
-        touchDown = true; touchDownAt = SystemClock.uptimeMillis();
-        nativeMouse(touchX, touchY, 1, 0);
-        if (touchUpPending) ui.postDelayed(touchRelease, 70);
-    };
+    // Touchscreen input is camera-look only. Physical mouse buttons remain supported.
+    private int surfaceLookPointer = -1;
+    private float surfaceLookX, surfaceLookY;
 
     // Unified single-player XInput state: Far Cry 2 only ever reads XInput slot 0.
     // All physical/BT gamepads AND the virtual TouchPad are merged into slot 0 so no
@@ -122,37 +113,43 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         SurfaceView sv = new SurfaceView(this);
         gameView = sv;
         sv.getHolder().addCallback(this);
-        // Touch screen and mouse = the Windows cursor. A touch moves the cursor there and
-        // holds the left button; with a mouse the cursor follows it.
+        // Physical mouse events retain normal cursor/button behavior. Touchscreen gestures
+        // never call nativeMouse: they only generate relative camera-look deltas.
         sv.setOnTouchListener((v, e) -> {
             if (!started || v.getWidth() <= 0 || v.getHeight() <= 0) return false;
-            float nx = e.getX() / v.getWidth(), ny = e.getY() / v.getHeight();
             boolean mouse = (e.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE;
             int act = e.getActionMasked();
-            int buttons;
             if (mouse) {
+                float nx = e.getX() / v.getWidth(), ny = e.getY() / v.getHeight();
                 int bs = e.getButtonState();
-                buttons = ((bs & MotionEvent.BUTTON_PRIMARY) != 0 ? 1 : 0) | ((bs & MotionEvent.BUTTON_SECONDARY) != 0 ? 2 : 0)
+                int buttons = ((bs & MotionEvent.BUTTON_PRIMARY) != 0 ? 1 : 0)
+                        | ((bs & MotionEvent.BUTTON_SECONDARY) != 0 ? 2 : 0)
                         | ((bs & MotionEvent.BUTTON_TERTIARY) != 0 ? 4 : 0);
-            } else {
-                // A touch: the cursor moves there at once, the button goes down a few frames
-                // later (the menus decide what is under the cursor once per frame and test a
-                // press against that) and stays down at least as long.
-                touchX = nx; touchY = ny;
-                if (act == MotionEvent.ACTION_DOWN) {
-                    ui.removeCallbacks(touchPress); ui.removeCallbacks(touchRelease);
-                    touchDown = false; touchUpPending = false;
-                    nativeMouse(nx, ny, 0, 0);
-                    ui.postDelayed(touchPress, 70);
-                } else if (act == MotionEvent.ACTION_MOVE) {
-                    nativeMouse(nx, ny, touchDown ? 1 : 0, 0);
-                } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                    if (touchDown && SystemClock.uptimeMillis() - touchDownAt >= 70) nativeMouse(nx, ny, 0, 0);
-                    else { touchUpPending = true; if (touchDown) ui.postDelayed(touchRelease, 70); }
-                }
+                nativeMouse(nx, ny, buttons, 0);
                 return true;
             }
-            nativeMouse(nx, ny, buttons, 0);
+
+            // This path is used when the virtual pad is hidden. A finger drag is look-only;
+            // ACTION_DOWN/UP/CANCEL never synthesize a mouse button transition.
+            if (act == MotionEvent.ACTION_DOWN) {
+                surfaceLookPointer = e.getPointerId(0);
+                surfaceLookX = e.getX(0);
+                surfaceLookY = e.getY(0);
+            } else if (act == MotionEvent.ACTION_MOVE && surfaceLookPointer >= 0) {
+                int pointerIndex = e.findPointerIndex(surfaceLookPointer);
+                if (pointerIndex >= 0) {
+                    float x = e.getX(pointerIndex), y = e.getY(pointerIndex);
+                    float sensitivity = touchPad != null ? touchPad.cameraSensitivity() : 1.0f;
+                    float invert = touchPad != null && touchPad.cameraInvertY() ? -1.0f : 1.0f;
+                    nativeMouseRelative(Math.round((x - surfaceLookX) * sensitivity),
+                            Math.round((y - surfaceLookY) * sensitivity * invert));
+                    surfaceLookX = x;
+                    surfaceLookY = y;
+                }
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL
+                    || (act == MotionEvent.ACTION_POINTER_UP && e.getPointerId(e.getActionIndex()) == surfaceLookPointer)) {
+                surfaceLookPointer = -1;
+            }
             return true;
         });
         sv.setOnGenericMotionListener((v, e) -> {
@@ -179,15 +176,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             @Override public void onCameraMouse(float dx, float dy) {
                 if (!started) return;
                 nativeMouseRelative(Math.round(dx), Math.round(dy));
-            }
-            @Override public void onTap(float nx, float ny) {
-                if (!started) return;
-                // Smart menu tap-through: move cursor -> short delay -> LMB down -> LMB up
-                ui.removeCallbacks(touchPress); ui.removeCallbacks(touchRelease);
-                touchX = nx; touchY = ny;
-                touchDown = false; touchUpPending = true;
-                nativeMouse(nx, ny, 0, 0);
-                ui.postDelayed(touchPress, 55);
             }
         });
         touchPad.setVisibility(View.GONE);
@@ -358,7 +346,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             @Override public void manageDrivers() { showDriverManager(); }
             @Override public void importSaves() { pickSaveFiles(); }
             @Override public void exportSaves() { chooseSaveToExport(); }
-            @Override public void quit() { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()); }
+            @Override public void quit() { quitApplication(); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         launcher.root.setVisibility(started ? View.GONE : View.VISIBLE);
@@ -496,7 +484,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
     @Override protected void onPause() {
         resumed = false;
-        if (started) nativePause(true);      // returns when no frame is being presented any more
+        if (started) {
+            // Release latched and momentary virtual controls before the game loses focus.
+            if (touchPad != null) touchPad.reset();
+            java.util.Arrays.fill(touchState, 0);
+            sendMergedPad();
+            surfaceLookPointer = -1;
+            nativePause(true);
+        }
         super.onPause();
     }
     @Override protected void onResume() {
@@ -911,12 +906,28 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     private void showOverlaySettings() {
         new android.app.AlertDialog.Builder(this).setTitle(R.string.overlay_settings)
-                .setItems(new String[] { S.t(R.string.overlay_editor), S.t(R.string.overlay_hud), S.t(R.string.overlay_analog) },
-                        (d, which) -> {
-                            if (which == 0) showTouchEditor();
-                            else if (which == 1) showHudSettings();
-                            else showAnalogSettings();
-                        }).show();
+                .setItems(new String[] {
+                        S.t(R.string.overlay_editor),
+                        S.t(R.string.overlay_hud),
+                        S.t(R.string.overlay_analog),
+                        S.t(R.string.btn_quit)
+                }, (d, which) -> {
+                    if (which == 0) showTouchEditor();
+                    else if (which == 1) showHudSettings();
+                    else if (which == 2) showAnalogSettings();
+                    else if (which == 3) quitApplication();
+                }).show();
+    }
+
+    private void quitApplication() {
+        if (started) {
+            if (touchPad != null) touchPad.reset();
+            java.util.Arrays.fill(touchState, 0);
+            sendMergedPad();
+            nativePause(true);
+        }
+        finishAndRemoveTask();
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     private void showHudSettings() {
@@ -966,7 +977,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     touchPad.setControlModes(movement.getSelectedItemPosition() == 1 ? "wasd" : "stick",
                             camera.getSelectedItemPosition() == 1 ? "mouse" : "stick");
                     touchPad.setCameraInvertY(invertY.isChecked());
-                    cameraMouseInitialized = false;
                 })
                 .setNegativeButton(R.string.btn_cancel, null).show();
     }
