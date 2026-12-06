@@ -559,7 +559,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 DriverPackages.Driver driver = DriverPackages.importZip(getContentResolver(), uri, getFilesDir());
                 ui.post(() -> {
                     prefs.edit().putString("custom_driver_id", driver.id).putString("driver", "turnip").apply();
-                    android.widget.Toast.makeText(this, "Installed: " + driver.label(), android.widget.Toast.LENGTH_LONG).show();
+                    android.widget.Toast.makeText(this, S.f(R.string.driver_installed, driver.label()), android.widget.Toast.LENGTH_LONG).show();
                     showDriverManager();
                 });
             } catch (Exception e) {
@@ -581,7 +581,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             if (driver.id.equals(selected)) checked = labels.size() - 1;
         }
         String[] items = labels.toArray(new String[0]);
-        new android.app.AlertDialog.Builder(this).setTitle("Vulkan Driver Manager")
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.driver_manager_title)
             .setSingleChoiceItems(items, checked, (dialog, which) -> {
                 if (which == 0) {
                     prefs.edit().putString("driver", "system").remove("custom_driver_id").apply();
@@ -591,10 +591,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     prefs.edit().putString("driver", "turnip").putString("custom_driver_id", drivers.get(which - 2).id).apply();
                 }
                 dialog.dismiss();
-                android.widget.Toast.makeText(this, "Driver selection applies on next game launch", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(this, S.t(R.string.driver_next_launch), android.widget.Toast.LENGTH_SHORT).show();
             })
-            .setNeutralButton("Import ZIP", (dialog, which) -> pickDriverZip())
-            .setNegativeButton("Remove selected", (dialog, which) -> {
+            .setNeutralButton(R.string.driver_import, (dialog, which) -> pickDriverZip())
+            .setNegativeButton(R.string.driver_remove, (dialog, which) -> {
                 String id = prefs.getString("custom_driver_id", "");
                 if (!id.isEmpty() && DriverPackages.delete(getFilesDir(), id)) {
                     prefs.edit().remove("custom_driver_id").putString("driver", "auto").apply();
