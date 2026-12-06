@@ -113,4 +113,5 @@
     <string name="touch_editor_behavior">Tastenverhalten</string>
     <string name="touch_editor_hold">Beim Drücken halten</string>
     <string name="touch_editor_toggle">Bei jedem Tippen umschalten</string>
+    <string name="analog_invert_camera_y">Kamera-Y-Achse umkehren</string>
 </resources>
