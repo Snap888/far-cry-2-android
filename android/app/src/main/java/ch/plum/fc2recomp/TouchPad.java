@@ -434,8 +434,15 @@ public class TouchPad extends View {
         float unitScale = aimAssistInput ? 1000f / Math.max(1f, getWidth()) : 1f;
         float vx = dx / Math.max(6f, dtMs) * unitScale;
         float vy = dy / Math.max(6f, dtMs) * unitScale;
-        camDx = camDx * 0.45f + vx * 0.55f;
-        camDy = camDy * 0.45f + vy * 0.55f;
+        if (aimAssistInput) {
+            // Do not low-pass filter trackpad input: it adds visible latency to camera starts
+            // and direction changes. The gamepad axis is updated from each MotionEvent.
+            camDx = vx;
+            camDy = vy;
+        } else {
+            camDx = camDx * 0.45f + vx * 0.55f;
+            camDy = camDy * 0.45f + vy * 0.55f;
+        }
     }
 
     private static int clamp(float v) { return Math.max(-32767, Math.min(32767, Math.round(v))); }
@@ -468,9 +475,11 @@ public class TouchPad extends View {
                 if (aimAssistInput) {
                     // Trackpad-style relative input: normalize finger velocity to screen widths/second,
                     // apply a soft acceleration curve, then emit a temporary virtual XInput RX/RY axis.
-                    float trackpadDeadzone = cameraDeadzone;
-                    float magnitude = Math.min(1f, Math.max(0f, speed - trackpadDeadzone) * 1.35f);
-                    magnitude = (float) Math.pow(magnitude, 0.82f);
+                    // Keep the virtual stick responsive to small, precise finger movements.
+                    // The regular camera deadzone is intentionally reduced for trackpad mode.
+                    float trackpadDeadzone = Math.min(0.01f, cameraDeadzone * 0.15f);
+                    float magnitude = Math.min(1f, Math.max(0f, speed - trackpadDeadzone) * 1.65f);
+                    magnitude = (float) Math.pow(magnitude, 0.90f);
                     magnitude = Math.min(1f, magnitude * cameraSensitivity);
                     float trackpadScale = speed > 0.0001f ? magnitude / speed : 0f;
                     rx = clamp(camDx * trackpadScale * 32767f);
@@ -493,15 +502,15 @@ public class TouchPad extends View {
         }
         // a camera drag that stops moving must stop turning: decay while the finger rests
         if (cameraMode.equals("stick") && (camPointer >= 0 || fireAimPointer >= 0) && (camDx != 0 || camDy != 0)) {
-            removeCallbacks(decay); postDelayed(decay, 35);
+            removeCallbacks(decay); postDelayed(decay, 16);
         }
     }
 
     private final Runnable decay = () -> {
         if (camPointer < 0 && fireAimPointer < 0) return;
-        float damping = aimAssistInput ? 0.68f : 0.55f;
+        float damping = aimAssistInput ? 0.35f : 0.55f;
         camDx *= damping; camDy *= damping;
-        float epsilon = aimAssistInput ? 0.008f : 0.02f;
+        float epsilon = aimAssistInput ? 0.01f : 0.02f;
         if (Math.abs(camDx) < epsilon && Math.abs(camDy) < epsilon) { camDx = camDy = 0; }
         report();
     };
