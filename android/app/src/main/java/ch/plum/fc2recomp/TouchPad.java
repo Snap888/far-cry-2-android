@@ -19,8 +19,7 @@ import java.util.Arrays;
  *   - left: floating analog stick (move / drive), wherever the thumb drags in the lower-left area
  *   - right: dragging on free screen turns the camera (right stick, proportional to drag speed);
  *     dragging while holding FIRE or AIM also steers the camera for effortless one-thumb shooting
- *   - smart menu tap-through: short taps anywhere on free screen (not on a button) are forwarded
- *     as Windows mouse clicks so Far Cry 2's PC menus can be tapped directly
+ *   - free-screen touch is camera-look only; it never synthesizes a mouse click
  *   - FPS controls: FIRE (RT, momentary hold), AIM (LT, momentary hold), A (Jump / Menu OK),
  *     B (Crouch), X (Reload / Use), Y (Weapon), LB (Heal), RB (Grenade), L3 (Sprint),
  *     D-pad (Menu nav / Weapons), BACK (Map), START (Pause / Back)
@@ -28,7 +27,6 @@ import java.util.Arrays;
 public class TouchPad extends View {
     public interface Listener {
         void onPad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry);
-        void onTap(float nx, float ny);
         void onKey(int vk, boolean down);
         void onCameraMouse(float dx, float dy);
     }
@@ -42,7 +40,7 @@ public class TouchPad extends View {
     static final class Btn {
         String label; int bit; final int color; float opacity = 0.42f;
         boolean toggleMode, latched;
-        boolean active(){ return pointer >= 0 || (toggleMode && latched); }
+        boolean active(){ return toggleMode ? latched : pointer >= 0; }
         final boolean right; final float fx, fy, fr;
         float nx, ny, nr, cx, cy, r; int pointer = -1;
         Btn(String label, int bit, boolean right, float fx, float fy, float fr, int color) {
@@ -99,7 +97,6 @@ public class TouchPad extends View {
     // Pending free-screen touch that becomes either a menu tap (short lift) or stick/camera drag
     private int pendingPointer = -1;
     private float pendingX0, pendingY0;
-    private long pendingDownAt;
     // Optional drag-to-aim while holding FIRE (RT) or AIM (LT)
     private int fireAimPointer = -1;
     private float fireAimX, fireAimY;
@@ -153,7 +150,9 @@ public class TouchPad extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        int act = e.getActionMasked(), idx = e.getActionIndex(), id = e.getPointerId(idx);
+        int act = e.getActionMasked();
+        int idx = e.getPointerCount() > 0 ? Math.min(e.getActionIndex(), e.getPointerCount() - 1) : 0;
+        int id = e.getPointerCount() > 0 ? e.getPointerId(idx) : -1;
         if (editMode) return handleEditTouch(e, act, idx, id);
         switch (act) {
             case MotionEvent.ACTION_DOWN:
@@ -174,7 +173,6 @@ public class TouchPad extends View {
                     if (pendingPointer < 0) {
                         pendingPointer = id;
                         pendingX0 = x; pendingY0 = y;
-                        pendingDownAt = e.getEventTime();
                     } else if (stickPointer < 0 && inStickZone(x, y)) {
                         stickPointer = id; stickX0 = stickX = x; stickY0 = stickY = y;
                     } else if (camPointer < 0 && !inStickZone(x, y)) {
@@ -213,7 +211,8 @@ public class TouchPad extends View {
                         float rawDx = x - fireAimX, rawDy = y - fireAimY;
                         float vx = rawDx / dt, vy = rawDy / dt;
                         camDx = camDx * 0.45f + vx * 0.55f; camDy = camDy * 0.45f + vy * 0.55f;
-                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity);
+                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity,
+                                rawDy * cameraSensitivity * (cameraInvertY ? -1f : 1f));
                         fireAimX = x; fireAimY = y; fireAimLast = e.getEventTime();
                     }
                 }
@@ -223,13 +222,7 @@ public class TouchPad extends View {
             case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_CANCEL:
                 if (act == MotionEvent.ACTION_CANCEL) { reset(); break; }
-                if (id == pendingPointer) {
-                    pendingPointer = -1;
-                    long held = e.getEventTime() - pendingDownAt;
-                    if (held <= 260 && getWidth() > 0 && getHeight() > 0) {
-                        listener.onTap(e.getX(idx) / getWidth(), e.getY(idx) / getHeight());
-                    }
-                }
+                if (id == pendingPointer) pendingPointer = -1;
                 if (id == stickPointer) stickPointer = -1;
                 if (id == camPointer) { camPointer = -1; camDx = camDy = 0; }
                 if (id == fireAimPointer) { fireAimPointer = -1; if (camPointer < 0) { camDx = camDy = 0; } }
@@ -275,7 +268,7 @@ public class TouchPad extends View {
     boolean addButton(String label, int bit) {
         if (btns.size() >= 32) return false;
         int color = bit == A ? GREEN : bit == B ? RED : bit == X ? BLUE : bit == Y ? YELLOW : bit == RT ? ORANGE : GREY;
-        int slot = btns.size() - 15;
+        int slot = Math.max(0, btns.size() - 15);
         float x = 0.44f + (slot % 4) * 0.095f;
         float y = 0.48f + ((slot / 4) % 3) * 0.09f;
         Btn b = new Btn(label, bit, false, x, y, bit == STICK_L || bit == STICK_R ? 0.095f : 0.06f, color);
@@ -285,8 +278,13 @@ public class TouchPad extends View {
     }
     boolean removeSelected() {
         if (selectedIndex < 0 || selectedIndex >= btns.size() || btns.size() <= 1) return false;
-        Btn b = btns.remove(selectedIndex); b.pointer = -1;
-        selectedIndex = -1; report(); invalidate(); return true;
+        Btn b = btns.remove(selectedIndex);
+        b.pointer = -1;
+        b.latched = false;
+        selectedIndex = -1;
+        report();
+        invalidate();
+        return true;
     }
     boolean adjustSelectedSize(float factor) {
         if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
@@ -310,14 +308,25 @@ public class TouchPad extends View {
     }
     boolean setSelectedAction(String label, int bit) {
         if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
-        Btn b = btns.get(selectedIndex); b.label = label; b.bit = bit; invalidate(); return true;
+        Btn b = btns.get(selectedIndex);
+        if (b.bit != bit) b.latched = false;
+        b.label = label;
+        b.bit = bit;
+        if (bit == STICK_L || bit == STICK_R) b.toggleMode = false;
+        report();
+        invalidate();
+        return true;
     }
     boolean selectedToggleMode(){ return selectedIndex >= 0 && selectedIndex < btns.size() && btns.get(selectedIndex).toggleMode; }
-    boolean setSelectedToggleMode(boolean enabled){
-        if(selectedIndex<0||selectedIndex>=btns.size())return false;
-        Btn b=btns.get(selectedIndex); b.toggleMode=enabled;
-        if(!enabled)b.latched=false;
-        report();invalidate();return true;
+    boolean setSelectedToggleMode(boolean enabled) {
+        if (selectedIndex < 0 || selectedIndex >= btns.size()) return false;
+        Btn b = btns.get(selectedIndex);
+        if (b.bit == STICK_L || b.bit == STICK_R) enabled = false;
+        b.toggleMode = enabled;
+        if (!enabled) b.latched = false;
+        report();
+        invalidate();
+        return true;
     }
     void saveLayout() {
         JSONArray a = new JSONArray();
