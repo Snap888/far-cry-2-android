@@ -151,3 +151,31 @@ A candidate is not promoted until:
 - Completed initial source/build-path inspection and upstream release comparison.
 - No DXVK source replacement, performance code modification, APK build, or device test has been performed yet.
 - Next implementation step: prepare a separate 2.6.2 source tree and port only the required Android/ARM64 changes, preserving the 1.9.2b preparation path untouched.
+
+
+## Deeper code-path findings (first pass)
+
+### D3D9 buffer lock/shadow path
+
+- `gfx/d3d9/d3d9_locks.inc` maintains persistent guest-side shadows for dynamic vertex/index buffers up to 4 MiB.
+- Unlock scans 64-byte chunks with `memcmp` and coalesces dirty runs before copying them back. This trades a full upload for CPU-side scanning; the best chunk size and the shadow path itself must be benchmarked against `AC_VB_SHADOW=0`.
+- `D3DLOCK_DISCARD` uses a full locked-range copy. `NOOVERWRITE` and partial writes need explicit correctness coverage.
+- **Correctness item to verify before tuning:** when a shadow is first allocated, the guest shadow and mirror are zero-initialized; the non-DISCARD path does not visibly seed the returned range from the native buffer before exposing the pointer. A lock that reads or partially modifies existing contents could therefore observe stale/zero bytes. Add a targeted lock/unlock regression test before changing this path.
+- Current stats count lock duration, bytes copied, total locks and shadowed locks. Use these counters to decide whether the scan, memory copy, or D3D9 call frequency is actually dominant.
+
+### Per-frame bridge overhead
+
+- `gfx/d3d9/d3d9_glue.cpp` has a fast path and a diagnostic slow path. In Lazy JIT mode, the bridge uses the non-register ABI path and takes `g_d3d_bridge_mu` around every D3D9 dispatch. Measure contention and verify D3D9 thread-affinity assumptions before considering lock elision.
+- `AC_FRAME_LOG` is enabled by default (unless explicitly set to `0`); it computes periodic FPS/game+D3D/Present and lock summaries. This is useful for diagnosis but should be compared with logging disabled when measuring frame time.
+- `drawQuadAsTriangle` validates and copies eligible 4-vertex strips on the CPU. Keep it for the Adreno 830 artifact workaround, but measure its frequency and cost before broadening its use.
+
+### Persistent Vulkan pipeline cache
+
+- The Android replacement cache is already implemented in `gfx/dxvk9/pipeline_cache.cpp`: device/vendor/UUID validation, marker-based interrupted-load recovery, atomic temp-file rename, and periodic save.
+- The writer snapshots cache data every 15 seconds. Measure its CPU/driver contention and I/O cost during gameplay; do not assume background cache extraction is free.
+- Cache identity should also be tied to DXVK source revision and any future shader/compiler format changes, not only the Vulkan device header.
+
+### Build reproducibility
+
+- The existing APK workflow only runs automatically on pushes to `main`; it supports manual dispatch and pull requests to `main`.
+- The working feature branch is added to the push filter so its baseline and subsequent integration commits can be built by CI without opening a premature pull request.
