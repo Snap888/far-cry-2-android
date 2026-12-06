@@ -376,7 +376,8 @@ public class TouchPad extends View {
         }
         if (camPointer >= 0 || fireAimPointer >= 0) {
             float speed = (float) Math.hypot(camDx, camDy);
-            float adjusted = speed <= cameraDeadzone ? 0f : speed - cameraDeadzone;
+            float dz = cameraDeadzone * 0.85f;
+            float adjusted = speed <= dz ? 0f : speed - dz;
             float scale = speed > 0.0001f ? adjusted / speed * cameraSensitivity : 0f;
             rx = clamp(camDx * scale / 0.85f * 32767f);
             ry = clamp(-camDy * scale / 0.85f * 32767f);
