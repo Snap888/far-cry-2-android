@@ -125,5 +125,7 @@
     <string name="touch_editor_behavior">Comportamento pulsante</string>
     <string name="touch_editor_hold">Tenere premuto</string>
     <string name="touch_editor_toggle">Attiva/disattiva al tocco</string>
+    <string name="analog_aim_assist_input">Usa input gamepad per l'assistenza alla mira</string>
+    <string name="analog_aim_assist_note">La visuale viene inviata come stick destro XInput virtuale. L'assistenza effettiva dipende dal gioco.</string>
     <string name="analog_invert_camera_y">Inverti asse Y della telecamera</string>
 </resources>
