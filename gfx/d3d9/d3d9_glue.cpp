@@ -41,6 +41,38 @@ static const char* const kKindNames[kKinds] = {"?", "IDirect3D9", "IDirect3DDevi
     "IDirect3DVertexShader9", "IDirect3DPixelShader9", "IDirect3DVertexDeclaration9", "IDirect3DStateBlock9",
     "IDirect3DQuery9", "IDirect3DSwapChain9", "IDirect3DVolumeTexture9", "IDirect3DVolume9"};
 
+/* D3D9 is single-threaded unless the application explicitly requests
+ * D3DCREATE_MULTITHREADED (0x4). Avoid taking a global mutex for every COM
+ * call when the device contract says the app serializes access itself. Keep
+ * the lock during CreateDevice and whenever multithreaded mode is requested.
+ * AC_D3D_FORCE_MUTEX=1 restores unconditional serialization for diagnostics. */
+static std::atomic<int> g_d3d_multithreaded{-1};
+static uint32_t dispatchD3D9Serialized(uint32_t kind, uint32_t method,
+                                      const uint32_t* args, uint32_t* count) {
+    const bool creatingDevice = kind == 1 && method == 16;
+    static const bool forceMutex = [] {
+        const char* e = std::getenv("AC_D3D_FORCE_MUTEX");
+        return e && *e == '1';
+    }();
+    const bool useMutex = forceMutex || creatingDevice
+        || g_d3d_multithreaded.load(std::memory_order_acquire) != 0;
+    uint32_t result;
+    if (useMutex) {
+        std::lock_guard<std::mutex> lock(g_d3d_bridge_mu);
+        result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, args, count);
+    } else {
+        result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, args, count);
+    }
+    if (creatingDevice && result == 0) {
+        const bool multithreaded = (args[4] & 0x4u) != 0;
+        g_d3d_multithreaded.store(multithreaded ? 1 : 0, std::memory_order_release);
+        TM_INFO("D3D9 CreateDevice: %s access; bridge mutex %s",
+                multithreaded ? "multithreaded" : "single-threaded",
+                (multithreaded || forceMutex) ? "enabled" : "bypassed");
+    }
+    return result;
+}
+
 extern "C" void acBridgeLockStats(uint64_t* ns, uint64_t* bytesIn, uint64_t* bytesOut, uint32_t* locks, uint32_t* shadowLocks);
 extern "C" int acBridgeLog(int priority, const char* tag, const char* format, ...) {
     char line[1024];
@@ -262,8 +294,7 @@ static __attribute__((noinline, cold)) void call_bridge_slow(uint32_t kind, uint
     if (g_dump == 2) dump_before(kind, method, args);
     uint32_t count = 0, result = 0;
     try {
-        std::lock_guard<std::mutex> d3d_lk(g_d3d_bridge_mu);
-        result = dispatchGuestD3D9(kMethodBase + kind * 4096u + method * 16u, args, &count);
+        result = dispatchD3D9Serialized(kind, method, args, &count);
     } catch (const std::exception& e) {
         tm_fatal("D3D9 %s method %u (this=%08X, caller %08X): %s", kKindNames[kind], method, args[0], g_cur_func, e.what());
     } catch (...) {
@@ -293,7 +324,7 @@ __attribute__((visibility("hidden"))) recomp_regs_t acD3D9CallBridgeReg(
     }
     const uint32_t* args = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(l_esp + 4u) + g_mem_base);
     uint32_t count = 0;
-    uint32_t res = dispatchGuestD3D9(kMethodBase + (kind << 12) + (method << 4), args, &count);
+    uint32_t res = dispatchD3D9Serialized(kind, method, args, &count);
     recomp_regs_t r;
     r.lo = recomp_v4u32{res, l_ecx, l_edx, l_esp + 4u + (count << 2)};
     r.hi = recomp_v4u32{l_ebx, l_esi, l_edi, l_ebp};
@@ -328,10 +359,7 @@ __attribute__((visibility("hidden"))) void acD3D9CallBridge(uint32_t kind, uint3
     recomp_cpu_t* cpu = RECOMP_CPU_GLOBAL;
     const uint32_t* args = reinterpret_cast<const uint32_t*>(static_cast<uintptr_t>(cpu->c_esp + 4u) + g_mem_base);
     uint32_t count = 0;
-    {
-        std::lock_guard<std::mutex> d3d_lk(g_d3d_bridge_mu);
-        cpu->c_eax = dispatchGuestD3D9(kMethodBase + (kind << 12) + (method << 4), args, &count);
-    }
+    cpu->c_eax = dispatchD3D9Serialized(kind, method, args, &count);
     cpu->c_esp += 4u + (count << 2);
 }
 
