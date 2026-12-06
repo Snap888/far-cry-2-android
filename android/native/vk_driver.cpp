@@ -93,7 +93,8 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
         "Custom Vulkan driver %s (dir=%s lib=%s)", h ? "loaded" : "FAILED, falling back to system",
         drvDir.c_str(), drvLib.c_str());
     if (h) {
-        g_loadedDriverName = drvLib.find("turnip") != std::string::npos ? "Mesa Turnip" : drvLib;
+        const char* customName = std::getenv("AC_VK_DRIVER_NAME");
+        g_loadedDriverName = (customName && *customName) ? customName : (drvLib.find("turnip") != std::string::npos || drvLib.find("freedreno") != std::string::npos ? "Mesa Turnip" : drvLib);
         void* fn = dlsym(h, "vkGetInstanceProcAddr");
         if (fn) dxvkAndroidSetInstanceProcAddr(fn);
         // Mesa Turnip presents cleanly via MAILBOX without the stock Qualcomm Adreno 830
