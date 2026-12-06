@@ -52,4 +52,15 @@
     <string name="btn_copy_log">"COPIER LE JOURNAL (100 LIGNES)"</string>
     <string name="jit_cleared">"Cache JIT vidé (%1$d fichier(s) supprimé(s))."</string>
     <string name="log_copied">"100 dernières lignes copiées dans le presse-papiers."</string>
+    <string name="touch_editor_title">Éditeur des commandes tactiles</string>
+    <string name="touch_editor_add">Ajouter un bouton</string>
+    <string name="touch_editor_delete">Supprimer la sélection</string>
+    <string name="touch_editor_larger">Agrandir</string>
+    <string name="touch_editor_smaller">Réduire</string>
+    <string name="touch_editor_save">Enregistrer la disposition</string>
+    <string name="touch_editor_done">Terminer</string>
+    <string name="touch_editor_limit">Maximum de 32 commandes atteint.</string>
+    <string name="touch_editor_select_delete">Sélectionnez d’abord une commande à l’écran.</string>
+    <string name="touch_editor_select_size">Sélectionnez d’abord une commande à l’écran.</string>
+    <string name="touch_editor_saved">Disposition des commandes enregistrée.</string>
 </resources>
