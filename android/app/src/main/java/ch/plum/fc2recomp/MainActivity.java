@@ -101,7 +101,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private boolean touchOverlayUserState;
     private TouchPad touchPad;
     private TextSink textSink;
-    private TextView kbdButton, padToggleButton;
+    private TextView kbdButton, padToggleButton, editControlsButton;
     private static MainActivity current;
 
     @Override protected void onCreate(Bundle b) {
@@ -195,6 +195,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         });
         padToggleButton.setVisibility(View.GONE);
         topTools.addView(padToggleButton);
+        editControlsButton = new TextView(this);
+        editControlsButton.setText("✎");
+        editControlsButton.setTextSize(22);
+        editControlsButton.setTextColor(Color.argb(190, 255, 255, 255));
+        editControlsButton.setPadding(14, 12, 16, 12);
+        editControlsButton.setVisibility(View.GONE);
+        editControlsButton.setOnClickListener(v -> showTouchEditor());
+        topTools.addView(editControlsButton);
         kbdButton = new TextView(this);
         kbdButton.setText("\u2328");
         kbdButton.setTextSize(22);
@@ -542,6 +550,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         launcher.root.setVisibility(View.GONE);
         kbdButton.setVisibility(View.VISIBLE);
         padToggleButton.setVisibility(View.VISIBLE);
+        editControlsButton.setVisibility(View.VISIBLE);
         overlay.setVisibility(View.VISIBLE);
         overlayPinned = overlayPinned || "1".equals(Launcher.get(prefs, "log"));
         // settings of the start screen; an "env" extra given at launch takes precedence
@@ -711,6 +720,57 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateTouchPad();
         sendMergedPad();
     }
+    private void showTouchEditor() {
+        if (touchPad == null) return;
+        touchPad.setEditMode(true);
+        final String[] actions = {
+                S.t(R.string.touch_editor_add), S.t(R.string.touch_editor_delete),
+                S.t(R.string.touch_editor_larger), S.t(R.string.touch_editor_smaller),
+                S.t(R.string.touch_editor_save), S.t(R.string.touch_editor_done)
+        };
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.touch_editor_title)
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) {
+                        final String[] names = {
+                                "FIRE", "AIM", "A", "B", "X", "Y", "LB", "RB",
+                                "START", "BACK", "L3", "UP", "DOWN", "LEFT", "RIGHT"
+                        };
+                        final int[] bits = {
+                                TouchPad.RT, TouchPad.LT, TouchPad.A, TouchPad.B, TouchPad.X, TouchPad.Y,
+                                TouchPad.LB, TouchPad.RB, TouchPad.START, TouchPad.BACK, TouchPad.L3,
+                                TouchPad.DUP, TouchPad.DDOWN, TouchPad.DLEFT, TouchPad.DRIGHT
+                        };
+                        new android.app.AlertDialog.Builder(this).setTitle(R.string.touch_editor_add)
+                                .setItems(names, (d, index) -> {
+                                    if (!touchPad.addButton(names[index], bits[index]))
+                                        android.widget.Toast.makeText(this, R.string.touch_editor_limit, android.widget.Toast.LENGTH_SHORT).show();
+                                    showTouchEditor();
+                                }).show();
+                    } else if (which == 1) {
+                        if (!touchPad.removeSelected())
+                            android.widget.Toast.makeText(this, R.string.touch_editor_select_delete, android.widget.Toast.LENGTH_SHORT).show();
+                        showTouchEditor();
+                    } else if (which == 2) {
+                        if (!touchPad.adjustSelectedSize(1.15f))
+                            android.widget.Toast.makeText(this, R.string.touch_editor_select_size, android.widget.Toast.LENGTH_SHORT).show();
+                        showTouchEditor();
+                    } else if (which == 3) {
+                        if (!touchPad.adjustSelectedSize(0.87f))
+                            android.widget.Toast.makeText(this, R.string.touch_editor_select_size, android.widget.Toast.LENGTH_SHORT).show();
+                        showTouchEditor();
+                    } else if (which == 4) {
+                        touchPad.saveLayout();
+                        android.widget.Toast.makeText(this, R.string.touch_editor_saved, android.widget.Toast.LENGTH_SHORT).show();
+                        showTouchEditor();
+                    } else {
+                        touchPad.saveLayout();
+                        touchPad.setEditMode(false);
+                    }
+                }).setOnCancelListener(d -> { touchPad.saveLayout(); touchPad.setEditMode(false); })
+                .show();
+    }
+
     /** Shows the touch pad per user toggle or setting ("auto": only without a physical controller). */
     void updateTouchPad() {
         String mode = Launcher.get(prefs, "touch");
