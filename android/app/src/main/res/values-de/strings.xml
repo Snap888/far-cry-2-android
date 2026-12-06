@@ -96,4 +96,11 @@
     <string name="analog_camera_deadzone">Kamera-Totzone (%)</string>
     <string name="hud_battery_load">Akku-Strom / Last</string>
     <string name="hud_current_value">Akkustrom: %1$s</string>
+    <string name="set_driver_manager">Vulkan-Treibermanager</string>
+    <string name="driver_manager_title">Vulkan-Treibermanager</string>
+    <string name="driver_import">Treiber-ZIP importieren</string>
+    <string name="driver_remove">Ausgewählten entfernen</string>
+    <string name="driver_next_launch">Die Treiberauswahl gilt ab dem nächsten Spielstart</string>
+    <string name="driver_import_failed">Treiberimport fehlgeschlagen: %1$s</string>
+    <string name="driver_installed">Installiert: %1$s</string>
 </resources>
