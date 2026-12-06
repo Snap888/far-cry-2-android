@@ -1166,6 +1166,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         for (int i = 0; i < EDITOR_ACTION_BITS.length; i++) if (EDITOR_ACTION_BITS[i] == touchPad.selectedBit()) { selected = i; break; }
         action.setSelection(selected);
         panel.addView(action);
+        android.widget.TextView behaviorLabel = new android.widget.TextView(this);
+        behaviorLabel.setText(R.string.touch_editor_behavior); panel.addView(behaviorLabel);
+        android.widget.Spinner behavior = new android.widget.Spinner(this);
+        behavior.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[] { S.t(R.string.touch_editor_hold), S.t(R.string.touch_editor_toggle) }));
+        behavior.setSelection(touchPad.selectedToggleMode() ? 1 : 0);
+        behavior.setEnabled(touchPad.selectedBit() != TouchPad.STICK_L && touchPad.selectedBit() != TouchPad.STICK_R);
+        panel.addView(behavior);
         android.widget.TextView sizeLabel = new android.widget.TextView(this);
         sizeLabel.setText(R.string.touch_editor_size);
         panel.addView(sizeLabel);
@@ -1184,6 +1192,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 .setPositiveButton(R.string.btn_back, (d, w) -> {
                     int i = action.getSelectedItemPosition();
                     touchPad.setSelectedAction(EDITOR_ACTION_NAMES[i], EDITOR_ACTION_BITS[i]);
+                    touchPad.setSelectedToggleMode(behavior.isEnabled() && behavior.getSelectedItemPosition() == 1);
                     touchPad.setSelectedSize(0.025f + size.getProgress() / 100f * 0.135f);
                     touchPad.setSelectedOpacity(Math.max(8, opacity.getProgress()) / 100f);
                     touchPad.saveLayout();
