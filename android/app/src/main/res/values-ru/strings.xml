@@ -66,4 +66,7 @@
     <string name="touch_editor_saved">Раскладка управления сохранена.</string>
     <string name="touch_editor_hint">Перетаскивайте кнопки для перемещения. Выберите кнопку, чтобы изменить её размер.</string>
     <string name="touch_editor_hide">Скрыть меню (продолжить редактирование)</string>
+    <string name="touch_editor_settings">Настройки элемента</string>
+    <string name="touch_editor_size">Размер элемента</string>
+    <string name="touch_editor_opacity">Прозрачность</string>
 </resources>
