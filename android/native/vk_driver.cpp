@@ -15,6 +15,8 @@
 #endif
 
 extern "C" void dxvkAndroidSetInstanceProcAddr(void* entry);
+static std::string g_loadedDriverName = "System Vulkan";
+extern "C" const char* acGetLoadedVulkanDriver() { return g_loadedDriverName.c_str(); }
 
 #ifdef AC_ADRENOTOOLS
 static std::string readKgslModel() {
@@ -53,12 +55,14 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
         const char* mode = std::getenv("AC_VK_DRIVER");
         if (!mode || !*mode) mode = "auto";
         if (std::strcmp(mode, "system") == 0) {
+            g_loadedDriverName = "System Vulkan";
             __android_log_print(ANDROID_LOG_INFO, "FC2Recomp", "Vulkan driver: system (selected)");
             setenv("AC_VSYNC", "1", 0);
             return;
         }
         std::string bundled = hooks + "libvulkan_turnip.so";
         if (access(bundled.c_str(), R_OK) != 0) {
+            g_loadedDriverName = "System Vulkan";
             __android_log_print(ANDROID_LOG_INFO, "FC2Recomp", "Vulkan driver: system (no bundled Turnip)");
             setenv("AC_VSYNC", "1", 0);
             return;
@@ -69,6 +73,7 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
         } else {
             std::string model = readKgslModel();
             if (!isTurnipAutoGpu(model)) {
+                g_loadedDriverName = "System Vulkan";
                 __android_log_print(ANDROID_LOG_INFO, "FC2Recomp",
                     "Vulkan driver: system (gpu_model='%s')", model.c_str());
                 setenv("AC_VSYNC", "1", 0);
@@ -88,12 +93,14 @@ extern "C" void acLoadCustomVulkanDriver(const char* tempDir) {
         "Custom Vulkan driver %s (dir=%s lib=%s)", h ? "loaded" : "FAILED, falling back to system",
         drvDir.c_str(), drvLib.c_str());
     if (h) {
+        g_loadedDriverName = drvLib.find("turnip") != std::string::npos ? "Mesa Turnip" : drvLib;
         void* fn = dlsym(h, "vkGetInstanceProcAddr");
         if (fn) dxvkAndroidSetInstanceProcAddr(fn);
         // Mesa Turnip presents cleanly via MAILBOX without the stock Qualcomm Adreno 830
         // checkerboard bug, avoiding FIFO half-rate quantization (20/30 fps drops).
         setenv("AC_VSYNC", "0", 0);
     } else {
+        g_loadedDriverName = "System Vulkan (fallback)";
         setenv("AC_VSYNC", "1", 0);
     }
 #else
