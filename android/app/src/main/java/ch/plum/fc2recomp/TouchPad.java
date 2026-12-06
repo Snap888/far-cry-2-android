@@ -316,11 +316,7 @@ public class TouchPad extends View {
             else if (b.bit == RT) rt = 255;
             else buttons |= b.bit;
         }
-        if (editMode) {
-            text.setColor(Color.WHITE); text.setTextSize(Math.max(14f, h * 0.025f));
-            c.drawText("EDIT · drag to move · select then use size controls", getWidth() * 0.5f, h * 0.06f, text);
-        }
-        if (!editMode && stickPointer >= 0) {
+        if (stickPointer >= 0) {
             float r = stickRadius(), dx = (stickX - stickX0) / r, dy = (stickY - stickY0) / r;
             float len = (float) Math.hypot(dx, dy);
             if (len > 1f) { dx /= len; dy /= len; }
@@ -364,7 +360,11 @@ public class TouchPad extends View {
             text.setTextSize(h * (b.label.length() > 2 ? 0.024f : 0.038f));
             c.drawText(b.label, b.cx, b.cy + text.getTextSize() * 0.36f, text);
         }
-        if (stickPointer >= 0) {
+        if (editMode) {
+            text.setColor(Color.WHITE); text.setTextSize(Math.max(14f, h * 0.025f));
+            c.drawText("EDIT · drag to move · select then use size controls", getWidth() * 0.5f, h * 0.06f, text);
+        }
+        if (!editMode && stickPointer >= 0) {
             float r = stickRadius();
             fill.setColor(Color.argb(40, 255, 255, 255)); c.drawCircle(stickX0, stickY0, r, fill);
             ring.setColor(Color.argb(140, 255, 255, 255)); c.drawCircle(stickX0, stickY0, r, ring);
