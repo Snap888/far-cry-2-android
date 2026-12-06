@@ -125,5 +125,7 @@
     <string name="touch_editor_behavior">Comportement du bouton</string>
     <string name="touch_editor_hold">Maintenir pendant l’appui</string>
     <string name="touch_editor_toggle">Basculer à chaque toucher</string>
+    <string name="analog_aim_assist_input">Utiliser l’entrée manette pour l’aide à la visée</string>
+    <string name="analog_aim_assist_note">La caméra est envoyée comme stick droit XInput virtuel. L’aide réelle dépend du jeu.</string>
     <string name="analog_invert_camera_y">Inverser l’axe Y de la caméra</string>
 </resources>
