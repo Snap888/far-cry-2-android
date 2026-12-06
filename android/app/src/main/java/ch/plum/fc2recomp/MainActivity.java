@@ -913,6 +913,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             touchPad.setVisibility(View.VISIBLE);
             touchPad.setEditMode(true);
             setEditorToolsVisible(true);
+            if (editControlsButton != null) editControlsButton.setVisibility(View.GONE);
             return;
         }
         showTouchEditorMenu();
@@ -928,6 +929,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                         showTouchEditorMenu();
                     } else {
                         touchPad.saveLayout(); touchPad.setEditMode(false); setEditorToolsVisible(false);
+                        if (editControlsButton != null) editControlsButton.setVisibility(View.VISIBLE);
                         if (!editorPadWasVisible) touchPad.setVisibility(View.GONE);
                     }
                 }).setOnCancelListener(d -> { /* Keep editor active; controls remain freely movable. */ }).show();
