@@ -29,6 +29,8 @@ public class TouchPad extends View {
     public interface Listener {
         void onPad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry);
         void onTap(float nx, float ny);
+        void onKey(int vk, boolean down);
+        void onCameraMouse(float dx, float dy);
     }
 
     static final int DUP = 0x0001, DDOWN = 0x0002, DLEFT = 0x0004, DRIGHT = 0x0008,
@@ -76,6 +78,8 @@ public class TouchPad extends View {
     private float editOffsetX, editOffsetY;
     private final SharedPreferences layoutPrefs;
     private float stickSensitivity = 1.0f, cameraSensitivity = 1.0f, stickDeadzone = 0.12f, cameraDeadzone = 0.035f;
+    private String movementMode = "stick", cameraMode = "stick";
+    private int wasdState;
 
     void refreshLabels() {
         for (Btn b : btns) {
@@ -111,6 +115,8 @@ public class TouchPad extends View {
         cameraSensitivity = layoutPrefs.getFloat("touch_camera_sens", 1.0f);
         stickDeadzone = layoutPrefs.getFloat("touch_stick_deadzone", 0.12f);
         cameraDeadzone = layoutPrefs.getFloat("touch_camera_deadzone", 0.035f);
+        movementMode = layoutPrefs.getString("touch_movement_mode", "stick");
+        cameraMode = layoutPrefs.getString("touch_camera_mode", "stick");
         loadLayout();
         ring.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -192,13 +198,17 @@ public class TouchPad extends View {
                         stickX = x; stickY = y;
                     } else if (pid == camPointer) {
                         float dt = Math.max(6f, e.getEventTime() - camLast);
-                        float vx = (x - camX) / dt, vy = (y - camY) / dt;   // px per ms
+                        float rawDx = x - camX, rawDy = y - camY;
+                        float vx = rawDx / dt, vy = rawDy / dt;
                         camDx = camDx * 0.45f + vx * 0.55f; camDy = camDy * 0.45f + vy * 0.55f;
+                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity);
                         camX = x; camY = y; camLast = e.getEventTime();
                     } else if (pid == fireAimPointer && camPointer < 0) {
                         float dt = Math.max(6f, e.getEventTime() - fireAimLast);
-                        float vx = (x - fireAimX) / dt, vy = (y - fireAimY) / dt;
+                        float rawDx = x - fireAimX, rawDy = y - fireAimY;
+                        float vx = rawDx / dt, vy = rawDy / dt;
                         camDx = camDx * 0.45f + vx * 0.55f; camDy = camDy * 0.45f + vy * 0.55f;
+                        if (cameraMode.equals("mouse")) listener.onCameraMouse(rawDx * cameraSensitivity, rawDy * cameraSensitivity);
                         fireAimX = x; fireAimY = y; fireAimLast = e.getEventTime();
                     }
                 }
@@ -328,6 +338,16 @@ public class TouchPad extends View {
         } catch (Exception ex) { android.util.Log.e("TouchPad", "load layout", ex); }
     }
 
+    void setControlModes(String movement, String camera) {
+        String m = "wasd".equals(movement) ? "wasd" : "stick";
+        String c = "mouse".equals(camera) ? "mouse" : "stick";
+        if (!movementMode.equals(m) || !cameraMode.equals(c)) { releaseWasd(); movementMode=m; cameraMode=c; camDx=camDy=0; report(); }
+        layoutPrefs.edit().putString("touch_movement_mode",movementMode).putString("touch_camera_mode",cameraMode).apply();
+    }
+    String movementMode(){ return movementMode; }
+    String cameraMode(){ return cameraMode; }
+    private void releaseWasd(){ int[] keys={87,83,65,68}; for(int i=0;i<4;i++) if((wasdState&(1<<i))!=0) listener.onKey(keys[i],false); wasdState=0; }
+
     void setAnalogSettings(float stickSens, float stickDz, float cameraSens, float cameraDz) {
         stickSensitivity = Math.max(0.25f, Math.min(3.0f, stickSens));
         stickDeadzone = Math.max(0f, Math.min(0.35f, stickDz));
@@ -346,6 +366,7 @@ public class TouchPad extends View {
     float cameraDeadzone() { return cameraDeadzone; }
 
     void reset() {
+        releaseWasd();
         stickPointer = camPointer = pendingPointer = fireAimPointer = -1;
         camDx = camDy = 0;
         for (Btn b : btns) b.pointer = -1;
@@ -379,15 +400,23 @@ public class TouchPad extends View {
             float dz = cameraDeadzone * 0.85f;
             float adjusted = speed <= dz ? 0f : speed - dz;
             float scale = speed > 0.0001f ? adjusted / speed * cameraSensitivity : 0f;
-            rx = clamp(camDx * scale / 0.85f * 32767f);
-            ry = clamp(-camDy * scale / 0.85f * 32767f);
+            if (cameraMode.equals("stick")) {
+                rx = clamp(camDx * scale / 0.85f * 32767f);
+                ry = clamp(-camDy * scale / 0.85f * 32767f);
+            }
+        }
+        if (movementMode.equals("wasd")) {
+            int next = (ly > 7000 ? 1 : 0) | (ly < -7000 ? 2 : 0) | (lx < -7000 ? 4 : 0) | (lx > 7000 ? 8 : 0);
+            int[] keys = {87, 83, 65, 68};
+            for (int i=0;i<4;i++) if (((wasdState ^ next) & (1<<i)) != 0) listener.onKey(keys[i], (next & (1<<i)) != 0);
+            wasdState = next; lx = ly = 0;
         }
         if (buttons != lastButtons || lt != lastLt || rt != lastRt || lx != lastLx || ly != lastLy || rx != lastRx || ry != lastRy) {
             lastButtons = buttons; lastLt = lt; lastRt = rt; lastLx = lx; lastLy = ly; lastRx = rx; lastRy = ry;
             listener.onPad(buttons, lt, rt, lx, ly, rx, ry);
         }
         // a camera drag that stops moving must stop turning: decay while the finger rests
-        if ((camPointer >= 0 || fireAimPointer >= 0) && (camDx != 0 || camDy != 0)) {
+        if (cameraMode.equals("stick") && (camPointer >= 0 || fireAimPointer >= 0) && (camDx != 0 || camDy != 0)) {
             removeCallbacks(decay); postDelayed(decay, 35);
         }
     }
