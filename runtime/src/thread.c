@@ -302,17 +302,26 @@ int tm_run(const char *exe_path) {
     watchdog_start();
 #ifdef AC_LAZY_JIT
     {
+        extern const uint8_t ac_aot_bundle_start[] __attribute__((weak));
+        extern const uint8_t ac_aot_bundle_end[]   __attribute__((weak));
         char cdir[1100];
         const char *env_cdir = getenv("AC_JIT_CACHE_DIR");
         if (env_cdir && *env_cdir) snprintf(cdir, sizeof cdir, "%s", env_cdir);
         else snprintf(cdir, sizeof cdir, "%s/jit-cache", g_user_dir);
+        int has_aot = 0;
+        if (ac_aot_bundle_start && ac_aot_bundle_end && ac_aot_bundle_end > ac_aot_bundle_start) {
+            ac_jit_set_aot_bundle(ac_aot_bundle_start, (size_t)(ac_aot_bundle_end - ac_aot_bundle_start));
+            has_aot = 1;
+        }
         uint32_t eh_vas[256];
         uint32_t eh_n = tm_eh_fill_vas(eh_vas, 256);
         ac_jit_init(cdir, g_image.image_base, (const uint8_t *)G2H(g_image.image_base),
                     g_image.size_of_image, eh_vas, eh_n);
         uint64_t comp = 0, cached = 0;
         ac_jit_stats(&comp, &cached);
-        tm_status("Image mapped (Lazy JIT, %llu cached functions)", (unsigned long long)cached);
+        tm_status("Image mapped (%s, %llu precompiled/cached functions)",
+                  has_aot ? "AOT + Lazy-JIT fallback" : "Lazy JIT",
+                  (unsigned long long)cached);
     }
 #else
     tm_status("Image mapped, %u lifted functions available", recomp_dispatch_count);

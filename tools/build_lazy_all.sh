@@ -42,6 +42,7 @@ $CMAKE -S "$ROOT/android/native" -B "$BD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DAC_LAZY_JIT=ON \
   -DAC_JIT_LIB="$JIT_LIB" \
+  -DAC_AOT_BUNDLE="" \
   -DDXVK_SOURCE="$ROOT/work/dxvk9-source"
 $NINJA -C "$BD" -j "$JOBS" fc2recomp
 mkdir -p "$ROOT/android/app/src/main/jniLibs/arm64-v8a"

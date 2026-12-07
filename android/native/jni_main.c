@@ -235,7 +235,7 @@ JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeSetEnv(JNIEnv *
 
 JNIEXPORT jboolean JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeIsLazyJit(JNIEnv *env, jclass c) {
     (void)env; (void)c;
-#ifdef AC_LAZY_JIT
+#if defined(AC_LAZY_JIT) && !defined(AC_AOT_BUNDLE)
     return JNI_TRUE;
 #else
     return JNI_FALSE;

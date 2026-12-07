@@ -2,11 +2,12 @@
 # for arm64-v8a. Built locally (tools/build_android_so.sh); the result is copied into
 # app/src/main/jniLibs and is never committed (derived from the game).
 cmake_minimum_required(VERSION 3.22)
-project(fc2recomp C CXX)
+project(fc2recomp C CXX ASM)
 set(AC_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 set(PCRECOMP ${AC_ROOT}/third_party/pcrecomp)
 option(AC_LAZY_JIT "Build clean-room Lazy JIT arm64 library (zero generated C)" OFF)
 set(AC_JIT_LIB "" CACHE FILEPATH "path to arm64 libacjit.a when AC_LAZY_JIT=ON")
+set(AC_AOT_BUNDLE "" CACHE FILEPATH "optional precompiled ARM64 AOT bundle (.bin) linked into libfc2recomp.so")
 set(GEN_DIR "" CACHE PATH "generated recomp_*.c")
 set(DXVK_SOURCE ${AC_ROOT}/work/dxvk9-source CACHE PATH "prepared DXVK")
 file(GLOB RT_SOURCES CONFIGURE_DEPENDS ${AC_ROOT}/runtime/src/*.c)
@@ -46,9 +47,27 @@ if(EXISTS ${AC_ROOT}/third_party/libadrenotools/CMakeLists.txt)
 endif()
 
 if(AC_LAZY_JIT)
-  add_library(fc2recomp SHARED ${CMAKE_CURRENT_SOURCE_DIR}/jni_main.c ${CMAKE_CURRENT_SOURCE_DIR}/vk_driver.cpp ${RT_SOURCES})
+  set(AOT_SOURCES "")
+  if(AC_AOT_BUNDLE AND EXISTS "${AC_AOT_BUNDLE}")
+    set(AOT_ASM "${CMAKE_CURRENT_BINARY_DIR}/aot_bundle.S")
+    file(WRITE "${AOT_ASM}"
+      ".section .rodata.aot_bundle,\"a\",@progbits\n"
+      ".balign 16\n"
+      ".globl ac_aot_bundle_start\n"
+      ".hidden ac_aot_bundle_start\n"
+      "ac_aot_bundle_start:\n"
+      "  .incbin \"${AC_AOT_BUNDLE}\"\n"
+      ".globl ac_aot_bundle_end\n"
+      ".hidden ac_aot_bundle_end\n"
+      "ac_aot_bundle_end:\n")
+    list(APPEND AOT_SOURCES "${AOT_ASM}")
+  endif()
+  add_library(fc2recomp SHARED ${CMAKE_CURRENT_SOURCE_DIR}/jni_main.c ${CMAKE_CURRENT_SOURCE_DIR}/vk_driver.cpp ${RT_SOURCES} ${AOT_SOURCES})
   target_include_directories(fc2recomp PRIVATE ${AC_ROOT}/runtime/include ${PCRECOMP}/runtime/recomp32)
   target_compile_definitions(fc2recomp PRIVATE ${COMMON_DEFS})
+  if(AOT_SOURCES)
+    target_compile_definitions(fc2recomp PRIVATE AC_AOT_BUNDLE=1)
+  endif()
   if(ADRENO_DIR)
     target_compile_definitions(fc2recomp PRIVATE AC_ADRENOTOOLS)
     target_link_libraries(fc2recomp PRIVATE adrenotools)

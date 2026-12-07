@@ -20,8 +20,11 @@ use crate::cpu::{AcJitFn, RecompCpu};
 use crate::decoder::MappedPe32;
 use core::ffi::{c_char, CStr};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, RwLock};
+
+static AOT_BUNDLE_PTR: AtomicPtr<u8> = AtomicPtr::new(core::ptr::null_mut());
+static AOT_BUNDLE_LEN: AtomicUsize = AtomicUsize::new(0);
 
 extern "C" {
     /// Implemented in `runtime/src/core.c` when built with `-DAC_LAZY_JIT`.
@@ -231,7 +234,15 @@ pub fn ac_jit_code_table_slots() -> u64 {
     engine().main_table.slots_ptr() as u64
 }
 
-/// Initialize the Lazy JIT engine with the main PE32 image (`AssassinsCreed_Dx9.exe`)
+/// Register an optional precompiled ARM64 AOT bundle linked into `libfc2recomp.so`
+/// (present only in Self-Build AOT APKs; NULL in clean-room Lazy-JIT APKs).
+#[no_mangle]
+pub unsafe extern "C" fn ac_jit_set_aot_bundle(ptr: *const u8, len: usize) {
+    AOT_BUNDLE_PTR.store(ptr as *mut u8, Ordering::Release);
+    AOT_BUNDLE_LEN.store(len, Ordering::Release);
+}
+
+/// Initialize the Lazy JIT engine with the main PE32 image (`FarCry2.exe`)
 /// and optional persistent on-device cache directory.
 #[no_mangle]
 pub unsafe extern "C" fn ac_jit_init(
@@ -269,6 +280,22 @@ pub unsafe extern "C" fn ac_jit_init(
     let fp_slice = core::slice::from_raw_parts(exe_ptr, fp_len);
     let sha16 = sha256::hex16(&sha256::sha256(fp_slice));
 
+    let aot_ptr = AOT_BUNDLE_PTR.load(Ordering::Acquire);
+    let aot_len = AOT_BUNDLE_LEN.load(Ordering::Acquire);
+    let aot_loaded = if !aot_ptr.is_null() && aot_len >= 24 {
+        let aot_slice = core::slice::from_raw_parts(aot_ptr, aot_len);
+        cache::load_from_slice(
+            aot_slice,
+            exe_size as u64,
+            &eng.arena,
+            &eng.main_table,
+            &eng.eh_body_table,
+        )
+    } else {
+        0
+    };
+
+    let mut disk_loaded = 0u64;
     if !cache_dir.is_null() {
         if let Ok(dir) = CStr::from_ptr(cache_dir).to_str() {
             let (dc, loaded) = DiskCache::open_and_load(
@@ -279,14 +306,15 @@ pub unsafe extern "C" fn ac_jit_init(
                 &eng.main_table,
                 &eng.eh_body_table,
             );
-            eng.cached_count.store(loaded, Ordering::Relaxed);
+            disk_loaded = loaded;
             *eng.cache.write().unwrap() = dc;
         }
     }
+    eng.cached_count
+        .store(aot_loaded + disk_loaded, Ordering::Relaxed);
 
     eprintln!(
-        "ac_jit_init base=0x{exe_base:08x} size=0x{exe_size:x} code=0x{code_lo:08x}..0x{code_hi:08x} sha16={sha16} cached={}",
-        eng.cached_count.load(Ordering::Relaxed)
+        "ac_jit_init base=0x{exe_base:08x} size=0x{exe_size:x} code=0x{code_lo:08x}..0x{code_hi:08x} sha16={sha16} aot={aot_loaded} cached={disk_loaded}"
     );
     0
 }
