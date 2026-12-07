@@ -65,4 +65,8 @@
     <string name="btn_copy_log">"COPIAR REGISTRO (100 LÍNEAS)"</string>
     <string name="jit_cleared">"Caché JIT borrada (%1$d archivo(s) eliminado(s))."</string>
     <string name="log_copied">"Últimas 100 líneas copiadas al portapapeles."</string>
+    <string name="btn_export_log">"EXPORTAR REGISTRO (GITHUB)"</string>
+    <string name="log_exporting">"Exportando registro …"</string>
+    <string name="log_exported">"Registro exportado para GitHub (%1$d KB)."</string>
+    <string name="log_export_failed">"No se pudo exportar el registro: %1$s"</string>
 </resources>

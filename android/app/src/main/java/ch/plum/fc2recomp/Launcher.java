@@ -37,6 +37,7 @@ final class Launcher {
         void removeCustomDriver();
         String customDriverName();
         void copyLog();
+        void exportLog();
         void quit();
     }
 
@@ -304,6 +305,7 @@ final class Launcher {
             panel.addView(button(label, false, x -> { act.clearJitCache(); showSettings(); }));
         }
         panel.addView(button(S.t(R.string.btn_copy_log), false, x -> act.copyLog()));
+        panel.addView(button(S.t(R.string.btn_export_log), false, x -> act.exportLog()));
         TextView note = text(S.t(R.string.settings_note), 12, DIM, false);
         note.setPadding(dp(4), dp(6), dp(4), dp(6));
         panel.addView(note);

@@ -76,7 +76,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private SharedPreferences prefs;
     private CustomDriverManager customDrivers;
     private volatile GameImporter importer;
-    static final int REQ_TREE = 11, REQ_ZIP = 12, REQ_DRIVER = 15;
+    static final int REQ_TREE = 11, REQ_ZIP = 12, REQ_DRIVER = 15, REQ_EXPORT_LOG = 16;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static boolean started;      // the game runs once per process, whatever happens to the activity
     private boolean surfaceReady, startPending, overlayPinned, resumed;
@@ -287,11 +287,12 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             }
             @Override public String customDriverName() { return customDrivers.getName(); }
             @Override public void copyLog() {
-                String tail = buildDiagnosticHeader() + readLogTail100(new File(userDir(), "fc2recomp.log"));
+                String tail = buildDiagnosticHeader() + LogExporter.readFilteredTail(new File(userDir(), "fc2recomp.log"), 100);
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("FC2Recomp log", tail));
                 launcher.setStatusNotice(S.t(R.string.log_copied));
             }
+            @Override public void exportLog() { pickExportLog(); }
             @Override public void quit() { finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -496,8 +497,29 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         i.setType("*/*");
         try { startActivityForResult(i, REQ_DRIVER); } catch (Exception e) { launcher.setStatusNotice(S.f(R.string.no_picker, e.getMessage())); }
     }
+    void pickExportLog() {
+        Intent i = LogExporter.createExportIntent("farcry2");
+        try { startActivityForResult(i, REQ_EXPORT_LOG); } catch (Exception e) { launcher.setStatusNotice(S.f(R.string.no_picker, e.getMessage())); }
+    }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_EXPORT_LOG) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            final Uri dst = data.getData();
+            final String hdr = buildDiagnosticHeader();
+            final File udir = userDir();
+            launcher.setStatusNotice(S.t(R.string.log_exporting));
+            new Thread(() -> {
+                try {
+                    String content = LogExporter.buildFullExport(hdr, udir, "fc2recomp.log");
+                    long n = LogExporter.writeToUri(getContentResolver(), dst, content);
+                    ui.post(() -> launcher.setStatusNotice(S.f(R.string.log_exported, Math.max(1L, (n + 1023L) / 1024L))));
+                } catch (Exception e) {
+                    ui.post(() -> launcher.setStatusNotice(S.f(R.string.log_export_failed, String.valueOf(e.getMessage()))));
+                }
+            }, "log-export").start();
+            return;
+        }
         if (req == REQ_DRIVER) {
             if (res != RESULT_OK || data == null || data.getData() == null) return;
             final Uri drvUri = data.getData();
@@ -637,9 +659,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         try { nativeDrv = nativeVulkanDriverSummary(); } catch (Throwable ignored) { }
         String abi = android.os.Build.SUPPORTED_ABIS.length > 0 ? android.os.Build.SUPPORTED_ABIS[0] : "?";
         return "=== FC2Recomp Diagnostics ===\n"
-                + "App: " + ver + " (versionCode=" + code + ")\n"
+                + "App: " + ver + " (versionCode=" + code + ", mode=" + (nativeIsLazyJit() ? "Lazy JIT" : "AOT + Lazy JIT") + ")\n"
                 + "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + " (Android " + android.os.Build.VERSION.RELEASE + ", SDK " + android.os.Build.VERSION.SDK_INT + ", ABI " + abi + ")\n"
+                + "Settings: fps=" + Launcher.get(prefs, "fps") + " | lang=" + Launcher.get(prefs, "lang") + "\n"
                 + "Vulkan Driver Config: " + drvMode + " | Custom: " + customInfo + "\n"
                 + "Vulkan Driver Native: " + (nativeDrv != null && !nativeDrv.isEmpty() ? nativeDrv : "(not started)") + "\n"
                 + "=============================\n";

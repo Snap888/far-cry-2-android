@@ -65,4 +65,8 @@
     <string name="btn_copy_log">"COPIA LOG (100 RIGHE)"</string>
     <string name="jit_cleared">"Cache JIT svuotata (%1$d file rimossi)."</string>
     <string name="log_copied">"Ultime 100 righe copiate negli appunti."</string>
+    <string name="btn_export_log">"ESPORTA LOG (GITHUB)"</string>
+    <string name="log_exporting">"Esportazione log …"</string>
+    <string name="log_exported">"Log esportato per GitHub (%1$d KB)."</string>
+    <string name="log_export_failed">"Impossibile esportare il log: %1$s"</string>
 </resources>
