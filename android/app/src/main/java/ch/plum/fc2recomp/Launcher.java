@@ -33,6 +33,9 @@ final class Launcher {
         void onLanguageChanged(String lang);
         void clearJitCache();
         String jitCacheInfo();
+        void importCustomDriver();
+        void removeCustomDriver();
+        String customDriverName();
         void copyLog();
         void quit();
     }
@@ -224,7 +227,7 @@ final class Launcher {
     static final int[] SETTING_LABELS = { R.string.set_lang, R.string.set_driver, R.string.set_fps, R.string.set_touch, R.string.set_log };
     static final String[] SETTING_VALS = {
             "English|German|French|Italian|Spanish",
-            "auto|turnip|system",
+            "auto|turnip|system|custom",
             "60|30",
             "auto|on|off",
             "0|1",
@@ -262,7 +265,14 @@ final class Launcher {
             Runnable refresh = () -> {
                 String cur = get(prefs, key);
                 int i = 0; for (int k = 0; k < vals.length; k++) if (vals[k].equals(cur)) i = k;
-                b.setText(S.f(R.string.setting_line, S.t(labelRes), labels[i]));
+                String valLabel = labels[Math.min(i, labels.length - 1)];
+                if (key.equals("driver") && "custom".equals(vals[i])) {
+                    String cname = act.customDriverName();
+                    valLabel = (cname != null && !cname.isEmpty())
+                            ? S.f(R.string.drv_custom_label, cname)
+                            : S.t(R.string.drv_custom_none);
+                }
+                b.setText(S.f(R.string.setting_line, S.t(labelRes), valLabel));
             };
             refresh.run();
             b.setOnClickListener(x -> {
@@ -275,6 +285,16 @@ final class Launcher {
             });
             panel.addView(b);
             if (first == null) first = b;
+            if (key.equals("driver")) {
+                panel.addView(button(S.t(R.string.btn_import_driver), false, x -> act.importCustomDriver()));
+                String cname = act.customDriverName();
+                if (cname != null && !cname.isEmpty()) {
+                    panel.addView(button(S.f(R.string.btn_remove_driver, cname), false, x -> {
+                        act.removeCustomDriver();
+                        showSettings();
+                    }));
+                }
+            }
         }
         if (MainActivity.nativeIsLazyJit()) {
             String info = act.jitCacheInfo();
