@@ -465,7 +465,9 @@ uint32_t dispatchGuestD3D9(uint32_t token,const uint32_t* args,uint32_t* argumen
             // Android WSI has no exclusive-fullscreen display mode. Always create a
             // windowed device matching the current Surface; the game may still request
             // an obsolete desktop mode in its saved profile.
-            D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=haveSurface?surfaceW:p[0];parameters.BackBufferHeight=haveSurface?surfaceH:p[1];
+            // Keep the game's requested render resolution. Android WSI scales this buffer to the full Surface;
+            // replacing it with the physical Surface width breaks the game's 16:9 viewport and left-aligns it.
+            D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=p[0];parameters.BackBufferHeight=p[1];
             parameters.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);if(parameters.BackBufferFormat==D3DFMT_UNKNOWN)parameters.BackBufferFormat=D3DFMT_X8R8G8B8;
             parameters.BackBufferCount=hostBackBufferCount(p[3]);parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];
             parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;parameters.Windowed=TRUE;
