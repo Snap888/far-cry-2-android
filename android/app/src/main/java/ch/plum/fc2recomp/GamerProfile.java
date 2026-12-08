@@ -17,7 +17,7 @@ import javax.xml.transform.stream.StreamResult;
 
 /** Reads and updates Far Cry 2's GamerProfile.xml without discarding unknown profile data. */
 final class GamerProfile {
-    static final String[] QUALITY = {"low", "medium", "high"};
+    static final String[] QUALITY = {"low", "medium", "high", "custom"};
     static final String[] RESOLUTIONS = {"640x480", "800x600", "960x540", "1024x768", "1152x648", "1280x720", "1280x800", "1280x960", "1366x768", "1440x900", "1600x900", "1600x1200", "1920x1080", "2240x1080", "2266x1080", "2400x1080", "2560x1440"};
     static final String[] LEVELS = {"low", "medium", "high"};
 
@@ -67,6 +67,9 @@ final class GamerProfile {
             s.maxDriverBufferedFrames = Math.max(0, Math.min(3, integer(render, "MaxDriverBufferedFrames", 0)));
             Element custom = child(render, "CustomQuality");
             Element q = custom == null ? null : qualityNode(custom, "custom");
+            // Some retail profiles label their active custom preset differently. The launcher
+            // edits the first available quality entry if no id="custom" exists.
+            if (q == null && custom != null) q = firstQualityNode(custom);
             if (q != null) {
                 s.texture = value(q, "TextureQuality", s.texture).toLowerCase();
                 s.shadows = value(q, "ShadowQuality", s.shadows).toLowerCase();
@@ -109,7 +112,9 @@ final class GamerProfile {
         Element custom = child(render, "CustomQuality");
         if (custom == null) { custom = d.createElement("CustomQuality"); render.appendChild(custom); }
         Element q = qualityNode(custom, "custom");
+        if (q == null) { q = firstQualityNode(custom); }
         if (q == null) { q = d.createElement("quality"); attr(q, "id", "custom"); custom.appendChild(q); }
+        if (!q.hasAttribute("id")) attr(q, "id", "custom");
         attr(q, "ResolutionX", wh[0]);
         attr(q, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
         for (String key : new String[]{"EnvironmentQuality", "AntiPortalQuality", "DepthPassQuality",
@@ -264,6 +269,12 @@ final class GamerProfile {
         if (parent == null) return null;
         for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling())
             if (n instanceof Element && name.equals(n.getNodeName())) return (Element)n;
+        return null;
+    }
+
+    private static Element firstQualityNode(Element parent) {
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling())
+            if (n instanceof Element && "quality".equals(n.getNodeName())) return (Element)n;
         return null;
     }
 
