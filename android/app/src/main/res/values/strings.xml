@@ -152,4 +152,12 @@
     <string name="value_on">ON</string>
     <string name="value_off">OFF</string>
 
+
+    <string name="graphics_brightness">Brightness</string>
+    <string name="graphics_contrast">Contrast</string>
+    <string name="graphics_show_fps">Show FPS in game</string>
+    <string name="graphics_disable_mip0">Disable mip 0 loading</string>
+    <string name="graphics_async_shaders">Asynchronous shader loading</string>
+    <string name="graphics_buffered_frames">Maximum buffered frames</string>
+
 </resources>
