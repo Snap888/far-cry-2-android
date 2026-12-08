@@ -341,6 +341,12 @@ final class Launcher {
         addGraphicsChoice(R.string.graphics_vegetation, GamerProfile.LEVELS, () -> graphicsDraft.vegetation, v -> graphicsDraft.vegetation = v);
         addGraphicsToggle(R.string.graphics_hdr, () -> graphicsDraft.hdr, v -> graphicsDraft.hdr = v);
         addGraphicsToggle(R.string.graphics_bloom, () -> graphicsDraft.bloom, v -> graphicsDraft.bloom = v);
+        addGraphicsChoice(R.string.graphics_brightness, new String[]{"0.7", "0.8", "0.9", "1.0", "1.1", "1.2", "1.3"}, () -> graphicsDraft.brightness, v -> graphicsDraft.brightness = v);
+        addGraphicsChoice(R.string.graphics_contrast, new String[]{"0.7", "0.8", "0.9", "1.0", "1.1", "1.2", "1.3"}, () -> graphicsDraft.contrast, v -> graphicsDraft.contrast = v);
+        addGraphicsToggle(R.string.graphics_show_fps, () -> graphicsDraft.showFps, v -> graphicsDraft.showFps = v);
+        addGraphicsToggle(R.string.graphics_disable_mip0, () -> graphicsDraft.disableMip0Loading, v -> graphicsDraft.disableMip0Loading = v);
+        addGraphicsToggle(R.string.graphics_async_shaders, () -> graphicsDraft.asyncShaderLoading, v -> graphicsDraft.asyncShaderLoading = v);
+        addGraphicsChoice(R.string.graphics_buffered_frames, new String[]{"0", "1", "2", "3"}, () -> Integer.toString(graphicsDraft.maxDriverBufferedFrames), v -> graphicsDraft.maxDriverBufferedFrames = Integer.parseInt(v));
 
         panel.addView(button(S.t(R.string.graphics_save), true, v -> {
             try {
