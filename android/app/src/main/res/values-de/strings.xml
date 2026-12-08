@@ -125,5 +125,7 @@
     <string name="touch_editor_behavior">Tastenverhalten</string>
     <string name="touch_editor_hold">Beim Drücken halten</string>
     <string name="touch_editor_toggle">Bei jedem Tippen umschalten</string>
+    <string name="analog_aim_assist_input">Touchpad-Kamerasteuerung (XInput / Aim Assist)</string>
+    <string name="analog_aim_assist_note">Fingerbewegungen werden in ein beschleunigtes Signal des virtuellen rechten Sticks (RX/RY) umgewandelt. Bei stillstehendem Finger kehrt der Stick zur Mitte zurück; die Zielhilfe steuert das Spiel.</string>
     <string name="analog_invert_camera_y">Kamera-Y-Achse umkehren</string>
 </resources>

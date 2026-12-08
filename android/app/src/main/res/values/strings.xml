@@ -127,5 +127,7 @@
     <string name="touch_editor_behavior">Button behavior</string>
     <string name="touch_editor_hold">Hold while pressed</string>
     <string name="touch_editor_toggle">Toggle on tap</string>
+    <string name="analog_aim_assist_input">Trackpad camera (XInput / Aim Assist)</string>
+    <string name="analog_aim_assist_note">Finger movement is converted to an accelerated virtual right-stick signal (RX/RY). The stick recentres when your finger stops; the game decides whether native aim assist activates.</string>
     <string name="analog_invert_camera_y">Invert camera Y</string>
 </resources>

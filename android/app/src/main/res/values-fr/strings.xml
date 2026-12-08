@@ -125,5 +125,7 @@
     <string name="touch_editor_behavior">Comportement du bouton</string>
     <string name="touch_editor_hold">Maintenir pendant l’appui</string>
     <string name="touch_editor_toggle">Basculer à chaque toucher</string>
+    <string name="analog_aim_assist_input">Pavé tactile caméra (XInput / Aim Assist)</string>
+    <string name="analog_aim_assist_note">Le mouvement du doigt devient un signal accéléré du stick droit virtuel (RX/RY). À l’arrêt du doigt, le stick revient au centre ; le jeu décide de l’aide à la visée.</string>
     <string name="analog_invert_camera_y">Inverser l’axe Y de la caméra</string>
 </resources>
