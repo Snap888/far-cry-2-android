@@ -246,12 +246,15 @@ void configureD3D9Bridge(void* base,uint32_t (*allocator)(uint32_t),void (*deall
 void shutdownD3D9Bridge(){
     for(auto& lock:resourceLocks)if(!lock.second.shadow&&!lock.second.persistent)freeGuest(lock.second.guest);resourceLocks.clear();
     clearTexStaging();
+    for(auto& shadow:bufferShadows)if(shadow.second.guest)freeGuest(shadow.second.guest);
+    bufferShadows.clear();
     for(uint32_t kind=15;kind;--kind)for(auto it=objects.begin();it!=objects.end();){
         if(static_cast<uint32_t>(it->second.kind)!=kind){++it;continue;}
         auto object=it->second;for(uint32_t n=0;n<object.references;++n)object.native->Release();
         clearObjCache();
         uint32_t table;std::memcpy(&table,pointer(it->first),4);freeGuest(table);freeGuest(it->first);addresses.erase(object.native);it=objects.erase(it);
     }
+    addresses.clear();objects.clear();clearObjCache();deviceResetPending=false;
     surfaceRequested=false;surfaceAvailable=false;
 #ifndef __ANDROID__
     if(std::getenv("NFS_D3D9_TEST_DISPLAY")){auto window=hostWindow.load();setD3D9HostWindow(nullptr);dxvkDestroyTestWindow(window);}
@@ -260,6 +263,33 @@ void shutdownD3D9Bridge(){
 void setD3D9HostWindow(ANativeWindow* window){hostWindow=window;dxvkAndroidSetWindow(window);}
 bool d3d9RequestsSurface(){return surfaceRequested;}
 void acknowledgeD3D9Surface(bool available){surfaceAvailable=available;}
+namespace {
+const char* d3dFormatName(D3DFORMAT f){
+    switch(f){
+    case D3DFMT_UNKNOWN:return "UNKNOWN";
+    case D3DFMT_R5G6B5:return "R5G6B5";
+    case D3DFMT_X1R5G5B5:return "X1R5G5B5";
+    case D3DFMT_A1R5G5B5:return "A1R5G5B5";
+    case D3DFMT_A4R4G4B4:return "A4R4G4B4";
+    case D3DFMT_R8G8B8:return "R8G8B8";
+    case D3DFMT_A8R8G8B8:return "A8R8G8B8";
+    case D3DFMT_X8R8G8B8:return "X8R8G8B8";
+    default:return "other";
+    }
+}
+bool androidSurfaceSize(UINT& width,UINT& height){
+#ifdef __ANDROID__
+    ANativeWindow* window=hostWindow.load();
+    if(!window)return false;
+    int w=ANativeWindow_getWidth(window),h=ANativeWindow_getHeight(window);
+    if(w<=0||h<=0)return false;
+    width=static_cast<UINT>(w);height=static_cast<UINT>(h);return true;
+#else
+    return false;
+#endif
+}
+bool fallbackDisplayFormat(D3DFORMAT f){return f==D3DFMT_X8R8G8B8||f==D3DFMT_A8R8G8B8;}
+}
 uint32_t createGuestD3D9(uint32_t sdk){
     auto native=Direct3DCreate9(sdk);
     NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","DXVK native Direct3DCreate9 sdk=%u",sdk);
@@ -363,10 +393,59 @@ uint32_t dispatchGuestD3D9(uint32_t token,const uint32_t* args,uint32_t* argumen
         case 3:*argumentCount=2;return D3DERR_NOTAVAILABLE;
         case 4:*argumentCount=1;return d3d->GetAdapterCount();
         case 5:*argumentCount=4;return d3d->GetAdapterIdentifier(args[1],args[2],static_cast<D3DADAPTER_IDENTIFIER9*>(pointer(args[3])));
-        case 6:*argumentCount=3;return d3d->GetAdapterModeCount(args[1],static_cast<D3DFORMAT>(args[2]));
-        case 7:*argumentCount=5;return d3d->EnumAdapterModes(args[1],static_cast<D3DFORMAT>(args[2]),args[3],static_cast<D3DDISPLAYMODE*>(pointer(args[4])));
-        case 8:*argumentCount=3;return d3d->GetAdapterDisplayMode(args[1],static_cast<D3DDISPLAYMODE*>(pointer(args[2])));
-        case 9:*argumentCount=6;return d3d->CheckDeviceType(args[1],static_cast<D3DDEVTYPE>(args[2]),static_cast<D3DFORMAT>(args[3]),static_cast<D3DFORMAT>(args[4]),args[5]);
+        case 6:{
+            *argumentCount=3;auto format=static_cast<D3DFORMAT>(args[2]);
+            UINT count=d3d->GetAdapterModeCount(args[1],format),w=0,h=0;
+            bool surface=androidSurfaceSize(w,h);
+            if(!count&&surface&&fallbackDisplayFormat(format))count=1;
+            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","GetAdapterModeCount adapter=%u format=%s(%u) count=%u surface=%ux%u fallback=%u",
+                args[1],d3dFormatName(format),unsigned(format),count,w,h,unsigned(surface&&fallbackDisplayFormat(format)));
+            return count;
+        }
+        case 7:{
+            *argumentCount=5;auto format=static_cast<D3DFORMAT>(args[2]);auto index=args[3];
+            auto* mode=static_cast<D3DDISPLAYMODE*>(pointer(args[4]));
+            HRESULT status=d3d->EnumAdapterModes(args[1],format,index,mode);
+            if(SUCCEEDED(status)&&mode){
+                NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","EnumAdapterModes adapter=%u format=%s(%u) index=%u mode=%ux%u@%u modeFormat=%s(%u) hr=%08x",
+                    args[1],d3dFormatName(format),unsigned(format),index,mode->Width,mode->Height,mode->RefreshRate,
+                    d3dFormatName(mode->Format),unsigned(mode->Format),unsigned(status));
+                return status;
+            }
+            UINT w=0,h=0;
+            if(index==0&&mode&&androidSurfaceSize(w,h)&&fallbackDisplayFormat(format)){
+                mode->Width=w;mode->Height=h;mode->RefreshRate=60;mode->Format=format;
+                NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"D3D9","EnumAdapterModes synthesized Android surface mode %ux%u@60 format=%s(%u) native_hr=%08x",
+                    w,h,d3dFormatName(format),unsigned(format),unsigned(status));
+                return D3D_OK;
+            }
+            NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"D3D9","EnumAdapterModes adapter=%u format=%s(%u) index=%u hr=%08x",
+                args[1],d3dFormatName(format),unsigned(format),index,unsigned(status));
+            return status;
+        }
+        case 8:{
+            *argumentCount=3;auto* mode=static_cast<D3DDISPLAYMODE*>(pointer(args[2]));
+            HRESULT status=d3d->GetAdapterDisplayMode(args[1],mode);
+            if(FAILED(status)&&mode){
+                UINT w=0,h=0;
+                if(androidSurfaceSize(w,h)){mode->Width=w;mode->Height=h;mode->RefreshRate=60;mode->Format=D3DFMT_X8R8G8B8;status=D3D_OK;}
+            }
+            if(mode)NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","GetAdapterDisplayMode adapter=%u mode=%ux%u@%u format=%s(%u) hr=%08x",
+                args[1],mode->Width,mode->Height,mode->RefreshRate,d3dFormatName(mode->Format),unsigned(mode->Format),unsigned(status));
+            else NFS_RUNTIME_LOG(ANDROID_LOG_WARN,"D3D9","GetAdapterDisplayMode adapter=%u null output hr=%08x",args[1],unsigned(status));
+            return status;
+        }
+        case 9:{
+            *argumentCount=6;auto adapterFormat=static_cast<D3DFORMAT>(args[3]),backBufferFormat=static_cast<D3DFORMAT>(args[4]);
+            HRESULT status=d3d->CheckDeviceType(args[1],static_cast<D3DDEVTYPE>(args[2]),adapterFormat,backBufferFormat,args[5]);
+            if(FAILED(status)&&!args[5]){
+                HRESULT windowed=d3d->CheckDeviceType(args[1],static_cast<D3DDEVTYPE>(args[2]),adapterFormat,backBufferFormat,TRUE);
+                if(SUCCEEDED(windowed))status=windowed;
+            }
+            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","CheckDeviceType adapter=%u adapterFormat=%s(%u) backBuffer=%s(%u) windowed=%u hr=%08x",
+                args[1],d3dFormatName(adapterFormat),unsigned(adapterFormat),d3dFormatName(backBufferFormat),unsigned(backBufferFormat),args[5],unsigned(status));
+            return status;
+        }
         case 10:{*argumentCount=7;auto format=static_cast<D3DFORMAT>(args[6]);auto type=static_cast<D3DRESOURCETYPE>(args[5]);
             HRESULT status=d3d->CheckDeviceFormat(args[1],static_cast<D3DDEVTYPE>(args[2]),static_cast<D3DFORMAT>(args[3]),args[4],type,format);
             if(FAILED(status)&&compressedFormat(format)&&!(args[4]&(D3DUSAGE_RENDERTARGET|D3DUSAGE_DEPTHSTENCIL))&&(type==D3DRTYPE_TEXTURE||type==D3DRTYPE_CUBETEXTURE||type==D3DRTYPE_SURFACE))
@@ -383,10 +462,20 @@ uint32_t dispatchGuestD3D9(uint32_t token,const uint32_t* args,uint32_t* argumen
             surfaceRequested=true;auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
             while(!surfaceAvailable){if(std::chrono::steady_clock::now()>deadline)throw std::runtime_error("Android surface handover timed out");std::this_thread::sleep_for(std::chrono::milliseconds(1));}
             auto window=dxvkAndroidGetWindowHandle();if(!window)return D3DERR_DEVICELOST;
-            {const char* ns=std::getenv("AC_NATIVE_SWAP");if(!(ns&&*ns=='0')&&p[0]&&p[1])dxvkAndroidSetRenderSize(p[0],p[1]);}
-            D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=p[0];parameters.BackBufferHeight=p[1];parameters.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);parameters.BackBufferCount=hostBackBufferCount(p[3]);
-            parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;
-            parameters.Windowed=p[8];parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];parameters.FullScreen_RefreshRateInHz=p[12];parameters.PresentationInterval=hostPresentInterval();
+            UINT surfaceW=0,surfaceH=0;bool haveSurface=androidSurfaceSize(surfaceW,surfaceH);
+            // Android WSI has no exclusive-fullscreen display mode. Always create a
+            // windowed device matching the current Surface; the game may still request
+            // an obsolete desktop mode in its saved profile.
+            D3DPRESENT_PARAMETERS parameters{};parameters.BackBufferWidth=haveSurface?surfaceW:p[0];parameters.BackBufferHeight=haveSurface?surfaceH:p[1];
+            parameters.BackBufferFormat=static_cast<D3DFORMAT>(p[2]);if(parameters.BackBufferFormat==D3DFMT_UNKNOWN)parameters.BackBufferFormat=D3DFMT_X8R8G8B8;
+            parameters.BackBufferCount=hostBackBufferCount(p[3]);parameters.MultiSampleType=static_cast<D3DMULTISAMPLE_TYPE>(p[4]);parameters.MultiSampleQuality=p[5];
+            parameters.SwapEffect=static_cast<D3DSWAPEFFECT>(p[6]);parameters.hDeviceWindow=window;parameters.Windowed=TRUE;
+            parameters.EnableAutoDepthStencil=p[9];parameters.AutoDepthStencilFormat=static_cast<D3DFORMAT>(p[10]);parameters.Flags=p[11];
+            parameters.FullScreen_RefreshRateInHz=0;parameters.PresentationInterval=hostPresentInterval();
+            {const char* ns=std::getenv("AC_NATIVE_SWAP");if(!(ns&&*ns=='0')&&parameters.BackBufferWidth&&parameters.BackBufferHeight)dxvkAndroidSetRenderSize(parameters.BackBufferWidth,parameters.BackBufferHeight);}
+            NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","CreateDevice requested=%ux%u format=%s(%u) windowed=%u refresh=%u -> Android windowed=%ux%u format=%s(%u) surface=%u",
+                p[0],p[1],d3dFormatName(static_cast<D3DFORMAT>(p[2])),p[2],p[8],p[12],parameters.BackBufferWidth,parameters.BackBufferHeight,
+                d3dFormatName(parameters.BackBufferFormat),unsigned(parameters.BackBufferFormat),unsigned(haveSurface));
             IDirect3DDevice9* device=nullptr;HRESULT status=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
             NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","D3D9 backbuffer %ux%u CreateDevice result=%08x",parameters.BackBufferWidth,parameters.BackBufferHeight,uint32_t(status));
             // Without a device the game carries on and faults later in its own
