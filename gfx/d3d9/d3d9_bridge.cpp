@@ -50,6 +50,8 @@ std::unordered_map<uint32_t,Object> objects;
 constexpr uint32_t kObjMagic=0xAC0D3D91u;
 uint32_t fastDevAddr=0;
 IDirect3DDevice9* fastDev=nullptr;
+unsigned deviceCreateFailures=0;
+bool deviceResetPending=false;
 void* guestBase;
 uint32_t (*allocateGuest)(uint32_t);
 void (*freeGuest)(uint32_t);
@@ -254,7 +256,7 @@ void shutdownD3D9Bridge(){
         clearObjCache();
         uint32_t table;std::memcpy(&table,pointer(it->first),4);freeGuest(table);freeGuest(it->first);addresses.erase(object.native);it=objects.erase(it);
     }
-    addresses.clear();objects.clear();clearObjCache();deviceResetPending=false;
+    addresses.clear();objects.clear();clearObjCache();deviceResetPending=false;deviceCreateFailures=0;
     surfaceRequested=false;surfaceAvailable=false;
 #ifndef __ANDROID__
     if(std::getenv("NFS_D3D9_TEST_DISPLAY")){auto window=hostWindow.load();setD3D9HostWindow(nullptr);dxvkDestroyTestWindow(window);}
@@ -307,11 +309,7 @@ void noteVertexDeclaration(const D3DVERTEXELEMENT9* elements){
         NFS_RUNTIME_LOG(ANDROID_LOG_INFO,"D3D9","D3D9 game vertex type %s (usage %u)",name,unsigned(elements[i].Usage));
     }
 }
-// Set when DXVK could not rebuild the swap chain in Reset. DXVK's TestCooperativeLevel
-// always reports D3D_OK, so the game would keep drawing on the half-reset device and
-// crash (null dereference, Mali reports); until a Reset succeeds the device reads as
-// lost and needing a reset, which the game handles as on Windows.
-bool deviceResetPending=false;
+// deviceResetPending and deviceCreateFailures are reset by shutdownD3D9Bridge().
 uint32_t dispatchGuestD3D9(uint32_t token,const uint32_t* args,uint32_t* argumentCount){
     uint32_t kind=(token-methodBase)>>12,method=((token-methodBase)&4095u)>>4;
     // Fast path for the hot IDirect3DDevice9 per-draw/state methods (95%+ of all calls).
@@ -481,8 +479,8 @@ uint32_t dispatchGuestD3D9(uint32_t token,const uint32_t* args,uint32_t* argumen
             // Without a device the game carries on and faults later in its own
             // code (PowerVR GE8322 reports): after its retry also fails, stop
             // here with the reason instead.
-            static unsigned failures=0;failures=FAILED(status)?failures+1:0;
-            if(FAILED(status)&&failures<2)return status;
+            deviceCreateFailures=FAILED(status)?deviceCreateFailures+1:0;
+            if(FAILED(status)&&deviceCreateFailures<2)return status;
             if(FAILED(status))throw std::runtime_error("La GPU no pudo crear el dispositivo grafico (Vulkan, CreateDevice "+
                 std::to_string(uint32_t(status))+"). Usa \"Probar driver\" en el launcher para ver que le falta.");
             write(args[6],wrap(device,Kind::Device));return status;
