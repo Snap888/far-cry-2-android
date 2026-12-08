@@ -64,12 +64,20 @@ static void fatal_hold(const char *why) {
     for (;;) pause();
 }
 
+extern void acD3D9ShutdownBridge(void);
+
 static void *boot(void *arg) {
     (void)arg;
     tm_path_set_roots(g_paths[1], g_paths[2], g_paths[3]);
     char lp[1100]; snprintf(lp, sizeof lp, "%s/fc2recomp.log", g_paths[2]);
     g_logfile = fopen(lp, "w");
     int r = tm_run(g_paths[0]);
+    /* The guest runtime has returned: release every wrapped D3D9 object and
+     * reset bridge-side caches/counters before a possible next game session. */
+    acD3D9ShutdownBridge();
+    pthread_mutex_lock(&g_mu);
+    if (g_logfile) { fclose(g_logfile); g_logfile = NULL; }
+    pthread_mutex_unlock(&g_mu);
     tm_status("Guest entry returned %d", r);
     return NULL;
 }
@@ -80,6 +88,10 @@ JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeStart(JNIEnv *e
     (void)c;
     jstring s[4] = { exe, game, user, temp };
     for (int i = 0; i < 4; i++) { const char *u = (*env)->GetStringUTFChars(env, s[i], NULL); snprintf(g_paths[i], 1024, "%s", u); (*env)->ReleaseStringUTFChars(env, s[i], u); }
+    pthread_mutex_lock(&g_mu);
+    g_tail_n = 0;
+    g_status[0] = 0;
+    pthread_mutex_unlock(&g_mu);
     acLoadCustomVulkanDriver(g_paths[3]);
     /* DXVK writes its log and pipeline state cache next to the user data
      * (the process working directory is not writable on Android). */
