@@ -193,7 +193,6 @@ final class GamerProfile {
             // The target is already safely committed; stale temp cleanup is non-fatal.
         }
     }
-    }
 
     private static Document parse(File f) throws Exception {
         DocumentBuilderFactory fct = DocumentBuilderFactory.newInstance();
