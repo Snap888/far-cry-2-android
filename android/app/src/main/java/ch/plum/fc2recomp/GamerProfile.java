@@ -120,10 +120,20 @@ final class GamerProfile {
         attr(q, "HdrFP32", s.hdr ? "1" : "0");
         attr(q, "Bloom", s.bloom ? "1" : "0");
 
-        File parent = file.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new java.io.IOException("Cannot create profile directory");
+        File parent = file.getAbsoluteFile().getParentFile();
+        if (parent == null) throw new java.io.IOException("Profile parent directory is null: " + file);
+        if (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new java.io.IOException("Cannot create profile directory: " + parent.getAbsolutePath());
+        }
+        if (!parent.canWrite()) {
+            throw new java.io.IOException("Profile directory is not writable: " + parent.getAbsolutePath());
+        }
+
         File tmp = new File(parent, file.getName() + ".tmp");
-        try (FileOutputStream out = new FileOutputStream(tmp)) {
+        if (tmp.exists() && !tmp.delete()) {
+            throw new java.io.IOException("Cannot remove stale temporary profile: " + tmp.getAbsolutePath());
+        }
+        try (FileOutputStream out = new FileOutputStream(tmp, false)) {
             var transformer = TransformerFactory.newInstance().newTransformer();
             transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
             transformer.setOutputProperty(OutputKeys.INDENT, "yes");
@@ -131,11 +141,54 @@ final class GamerProfile {
             out.flush();
             out.getFD().sync();
         }
+
+        // Verify the fully written XML before replacing the user's live profile.
+        parse(tmp);
         try {
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException ignored) {
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            replaceWithRenameOrCopy(tmp, file);
+        } catch (java.io.IOException moveError) {
+            // Some Android filesystems reject ATOMIC_MOVE despite both files being
+            // in the same directory. Fall back without losing the completed temp file.
+            try {
+                replaceWithRenameOrCopy(tmp, file);
+            } catch (java.io.IOException fallbackError) {
+                fallbackError.addSuppressed(moveError);
+                throw fallbackError;
+            }
         }
+        if (!file.isFile() || file.length() == 0) {
+            throw new java.io.IOException("Profile replacement produced an empty file: " + file.getAbsolutePath());
+        }
+        parse(file);
+    }
+
+    private static void replaceWithRenameOrCopy(File tmp, File target) throws java.io.IOException {
+        if (tmp.renameTo(target)) return;
+
+        File staging = new File(target.getParentFile(), target.getName() + ".replace");
+        if (staging.exists() && !staging.delete()) {
+            throw new java.io.IOException("Cannot remove stale staging file: " + staging.getAbsolutePath());
+        }
+        try (java.io.FileInputStream in = new java.io.FileInputStream(tmp);
+             FileOutputStream out = new FileOutputStream(staging, false)) {
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            out.flush();
+            out.getFD().sync();
+        }
+        if (!staging.renameTo(target)) {
+            throw new java.io.IOException("Cannot replace GamerProfile.xml. temp="
+                    + tmp.getAbsolutePath() + " target=" + target.getAbsolutePath()
+                    + " targetExists=" + target.exists() + " targetWritable=" + target.canWrite()
+                    + " parentWritable=" + target.getParentFile().canWrite());
+        }
+        if (tmp.exists() && !tmp.delete()) {
+            // The target is already safely committed; stale temp cleanup is non-fatal.
+        }
+    }
     }
 
     private static Document parse(File f) throws Exception {
