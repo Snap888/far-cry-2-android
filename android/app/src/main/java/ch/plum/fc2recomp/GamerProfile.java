@@ -35,6 +35,12 @@ final class GamerProfile {
         String vegetation = "medium";
         boolean hdr = false;
         boolean bloom = true;
+        String brightness = "1.0";
+        String contrast = "1.0";
+        boolean showFps = false;
+        boolean disableMip0Loading = false;
+        boolean asyncShaderLoading = true;
+        int maxDriverBufferedFrames = 0;
     }
 
     private GamerProfile() { }
@@ -53,6 +59,12 @@ final class GamerProfile {
             s.vsync = integer(render, "VSync", 0) != 0;
             s.forceWidescreen = integer(render, "ForceWidescreen", 0) != 0;
             s.msaa = Math.max(0, Math.min(8, integer(render, "MultiSampleMode", 0)));
+            s.brightness = value(render, "Brightness", s.brightness);
+            s.contrast = value(render, "Contrast", s.contrast);
+            s.showFps = integer(render, "ShowFPS", 0) != 0;
+            s.disableMip0Loading = integer(render, "DisableMip0Loading", 0) != 0;
+            s.asyncShaderLoading = integer(render, "AllowAsynchShaderLoading", 1) != 0;
+            s.maxDriverBufferedFrames = Math.max(0, Math.min(3, integer(render, "MaxDriverBufferedFrames", 0)));
             Element custom = child(render, "CustomQuality");
             Element q = custom == null ? null : qualityNode(custom, "custom");
             if (q != null) {
@@ -83,6 +95,12 @@ final class GamerProfile {
         attr(render, "ForceWidescreen", s.forceWidescreen ? "1" : "0");
         attr(render, "MultiSampleMode", Integer.toString(s.msaa));
         attr(render, "Platform", "d3d9");
+        attr(render, "Brightness", s.brightness);
+        attr(render, "Contrast", s.contrast);
+        attr(render, "ShowFPS", s.showFps ? "1" : "0");
+        attr(render, "DisableMip0Loading", s.disableMip0Loading ? "1" : "0");
+        attr(render, "AllowAsynchShaderLoading", s.asyncShaderLoading ? "1" : "0");
+        attr(render, "MaxDriverBufferedFrames", Integer.toString(s.maxDriverBufferedFrames));
 
         Element custom = child(render, "CustomQuality");
         if (custom == null) { custom = d.createElement("CustomQuality"); render.appendChild(custom); }
