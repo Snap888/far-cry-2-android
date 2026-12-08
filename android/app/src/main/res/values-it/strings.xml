@@ -129,7 +129,7 @@
     <string name="analog_aim_assist_note">Il movimento del dito diventa un segnale accelerato dello stick destro virtuale (RX/RY). Quando il dito si ferma, lo stick torna al centro; la mira assistita dipende dal gioco.</string>
     <string name="analog_invert_camera_y">Inverti asse Y della telecamera</string>
     <string name="btn_graphics">IMPOSTAZIONI GRAFICHE</string>
-    <string name="graphics_info">Le modifiche vengono salvate in GamerProfile.xml e applicate al successivo avvio del gioco. Tocca un'opzione per modificarne il valore.</string>
+    <string name="graphics_info">Le modifiche vengono salvate in GamerProfile.xml e applicate al successivo avvio del gioco. Tocca un\'opzione per modificarne il valore.</string>
     <string name="graphics_resolution">Risoluzione</string>
     <string name="graphics_quality">Qualità generale</string>
     <string name="graphics_fullscreen">Schermo intero</string>
@@ -139,7 +139,7 @@
     <string name="graphics_texture">Qualità delle texture</string>
     <string name="graphics_shadows">Qualità delle ombre</string>
     <string name="graphics_postfx">Qualità post-elaborazione</string>
-    <string name="graphics_water">Qualità dell'acqua</string>
+    <string name="graphics_water">Qualità dell\'acqua</string>
     <string name="graphics_vegetation">Qualità della vegetazione</string>
     <string name="graphics_hdr">HDR</string>
     <string name="graphics_bloom">Bloom</string>
