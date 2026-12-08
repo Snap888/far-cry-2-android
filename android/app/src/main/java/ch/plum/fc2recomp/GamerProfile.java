@@ -76,7 +76,11 @@ final class GamerProfile {
                 s.hdr = integer(q, "Hdr", 0) != 0;
                 s.bloom = integer(q, "Bloom", 1) != 0;
             }
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            android.util.Log.e("FC2Recomp", "GAMERPROFILE_PARSE_FAILED file="
+                    + file.getAbsolutePath() + " exists=" + file.isFile()
+                    + " bytes=" + (file.isFile() ? file.length() : 0), error);
+        }
         return s;
     }
 
