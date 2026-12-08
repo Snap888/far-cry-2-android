@@ -27,6 +27,7 @@ static char g_tail[TAIL_LINES][256];
 static int g_tail_n;
 static char g_paths[4][1024];
 static FILE *g_logfile;
+static FILE *g_download_log;
 
 static void log_sink(int level, const char *line) {
     int prio = level == TM_LOG_ERR ? ANDROID_LOG_ERROR : level == TM_LOG_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
@@ -35,6 +36,7 @@ static void log_sink(int level, const char *line) {
     snprintf(g_tail[g_tail_n % TAIL_LINES], 256, "%s", line);
     g_tail_n++;
     if (g_logfile) { fprintf(g_logfile, "[%u] %s\n", tm_thread_id(), line); fflush(g_logfile); }
+    if (g_download_log) { fprintf(g_download_log, "[%u] %s\n", tm_thread_id(), line); fflush(g_download_log); }
     pthread_mutex_unlock(&g_mu);
 }
 static void status_sink(const char *line) {
@@ -85,6 +87,29 @@ static void fatal_hold(const char *why) {
     (void)why;
     /* keep the activity alive with the stop reason on screen */
     for (;;) pause();
+}
+
+
+JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeSetPublicLogFd(JNIEnv *env, jclass c, jint fd) {
+    (void)env; (void)c;
+    if (fd < 0) return;
+    int copy = dup(fd);
+    if (copy < 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "FC2Recomp", "dup public log fd failed");
+        return;
+    }
+    FILE *stream = fdopen(copy, "a");
+    if (!stream) {
+        close(copy);
+        __android_log_print(ANDROID_LOG_ERROR, "FC2Recomp", "fdopen public log fd failed");
+        return;
+    }
+    setvbuf(stream, NULL, _IOLBF, 0);
+    pthread_mutex_lock(&g_mu);
+    if (g_download_log) fclose(g_download_log);
+    g_download_log = stream;
+    pthread_mutex_unlock(&g_mu);
+    __android_log_print(ANDROID_LOG_INFO, "FC2Recomp", "public log mirror enabled: Download/FC2RecompLogs/fc2recomp.log");
 }
 
 static void *boot(void *arg) {
