@@ -346,6 +346,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             @Override public void manageDrivers() { showDriverManager(); }
             @Override public void importSaves() { pickSaveFiles(); }
             @Override public void exportSaves() { chooseSaveToExport(); }
+            @Override public GamerProfile.Settings loadGraphicsSettings() { return GamerProfile.load(gamerProfileFile()); }
+            @Override public void saveGraphicsSettings(GamerProfile.Settings settings) throws Exception { GamerProfile.save(gamerProfileFile(), settings); }
             @Override public void quit() { quitApplication(); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -517,6 +519,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         String name = getIntent().getStringExtra("user");
         return new File(getExternalFilesDir(null), name != null && name.matches("[A-Za-z0-9_-]+") ? name : "user");
     }
+    /** Mirrors the guest Documents/My Games/Far Cry 2 profile location. */
+    File gamerProfileFile() {
+        return new File(userDir(), "Users/Player/Documents/My Games/Far Cry 2/GamerProfile.xml");
+    }
+
     boolean gameReady() { return GameImporter.installed(gameDir()); }
 
     void refreshLauncher() {
