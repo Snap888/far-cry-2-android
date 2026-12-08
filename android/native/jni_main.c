@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <ucontext.h>
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static char g_status[512] = "";
@@ -43,7 +44,29 @@ static void status_sink(const char *line) {
 }
 
 static void on_signal(int sig, siginfo_t *si, void *uc) {
-    (void)uc;
+    /* si_addr identifies the faulting instruction for SIGILL, but the saved
+     * context is authoritative. Record ARM64 PC/LR and the actual opcode so
+     * a JIT trap can be distinguished from an unsupported/bad host opcode. */
+#if defined(__aarch64__)
+    if (sig == SIGILL && uc) {
+        const ucontext_t *ctx = (const ucontext_t *)uc;
+        uintptr_t pc = (uintptr_t)ctx->uc_mcontext.pc;
+        uintptr_t lr = (uintptr_t)ctx->uc_mcontext.regs[30];
+        uint32_t insn = 0;
+        if (pc && !(pc & 3u)) insn = *(const volatile uint32_t *)pc;
+        TM_ERR("SIGILL ARM64 context: pc=%p lr=%p insn=%08X x0=%016llX x1=%016llX x2=%016llX x3=%016llX",
+               (void *)pc, (void *)lr, insn,
+               (unsigned long long)ctx->uc_mcontext.regs[0],
+               (unsigned long long)ctx->uc_mcontext.regs[1],
+               (unsigned long long)ctx->uc_mcontext.regs[2],
+               (unsigned long long)ctx->uc_mcontext.regs[3]);
+    }
+#elif defined(__x86_64__)
+    if (sig == SIGILL && uc) {
+        const ucontext_t *ctx = (const ucontext_t *)uc;
+        TM_ERR("SIGILL x86_64 context: pc=%p", (void *)(uintptr_t)ctx->uc_mcontext.gregs[REG_RIP]);
+    }
+#endif
     uintptr_t a = (uintptr_t)si->si_addr, b = (uintptr_t)g_mem_base;
     char msg[256];
     uint32_t fn = tm_cpu_bound() ? g_cur_func : 0;      /* host-only threads have no guest state */
