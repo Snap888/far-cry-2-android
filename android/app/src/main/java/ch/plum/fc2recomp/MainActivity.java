@@ -379,7 +379,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
         String url = getIntent().getStringExtra("import_url");
         boolean autostart = getIntent().getBooleanExtra("autostart", false);  // "--ez autostart true" skips the start screen
-        overlayPinned = getIntent().getBooleanExtra("show_log", false) || "1".equals(Launcher.get(prefs, "log"));
+        // Only the explicit development flag pins the log over gameplay. The launcher's
+        // "log on startup" preference must not keep the full-screen startup overlay visible.
+        overlayPinned = getIntent().getBooleanExtra("show_log", false);
         String zipPath = getIntent().getStringExtra("import_zip");     // development: the ZIP import of the start screen, from a file
         if (zipPath != null) {
             File zf = new File(zipPath);
@@ -840,7 +842,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         editControlsButton.setVisibility(View.VISIBLE);
         lastPresentCount = nativePresentCount(); lastFpsSampleMs = SystemClock.elapsedRealtime();
         overlay.setVisibility(View.VISIBLE);
-        overlayPinned = overlayPinned || "1".equals(Launcher.get(prefs, "log"));
         // settings of the start screen; an "env" extra given at launch takes precedence
         String envs = getIntent().getStringExtra("env");
         envs = envs == null ? "" : ";" + envs + ";";
