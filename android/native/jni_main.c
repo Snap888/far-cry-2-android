@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <ucontext.h>
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static char g_status[512] = "";
@@ -26,6 +27,7 @@ static char g_tail[TAIL_LINES][256];
 static int g_tail_n;
 static char g_paths[4][1024];
 static FILE *g_logfile;
+static FILE *g_download_log;
 
 static void log_sink(int level, const char *line) {
     int prio = level == TM_LOG_ERR ? ANDROID_LOG_ERROR : level == TM_LOG_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
@@ -34,6 +36,7 @@ static void log_sink(int level, const char *line) {
     snprintf(g_tail[g_tail_n % TAIL_LINES], 256, "%s", line);
     g_tail_n++;
     if (g_logfile) { fprintf(g_logfile, "[%u] %s\n", tm_thread_id(), line); fflush(g_logfile); }
+    if (g_download_log) { fprintf(g_download_log, "[%u] %s\n", tm_thread_id(), line); fflush(g_download_log); }
     pthread_mutex_unlock(&g_mu);
 }
 static void status_sink(const char *line) {
@@ -43,7 +46,29 @@ static void status_sink(const char *line) {
 }
 
 static void on_signal(int sig, siginfo_t *si, void *uc) {
-    (void)uc;
+    /* si_addr identifies the faulting instruction for SIGILL, but the saved
+     * context is authoritative. Record ARM64 PC/LR and the actual opcode so
+     * a JIT trap can be distinguished from an unsupported/bad host opcode. */
+#if defined(__aarch64__)
+    if (sig == SIGILL && uc) {
+        const ucontext_t *ctx = (const ucontext_t *)uc;
+        uintptr_t pc = (uintptr_t)ctx->uc_mcontext.pc;
+        uintptr_t lr = (uintptr_t)ctx->uc_mcontext.regs[30];
+        uint32_t insn = 0;
+        if (pc && !(pc & 3u)) insn = *(const volatile uint32_t *)pc;
+        TM_ERR("SIGILL ARM64 context: pc=%p lr=%p insn=%08X x0=%016llX x1=%016llX x2=%016llX x3=%016llX",
+               (void *)pc, (void *)lr, insn,
+               (unsigned long long)ctx->uc_mcontext.regs[0],
+               (unsigned long long)ctx->uc_mcontext.regs[1],
+               (unsigned long long)ctx->uc_mcontext.regs[2],
+               (unsigned long long)ctx->uc_mcontext.regs[3]);
+    }
+#elif defined(__x86_64__)
+    if (sig == SIGILL && uc) {
+        const ucontext_t *ctx = (const ucontext_t *)uc;
+        TM_ERR("SIGILL x86_64 context: pc=%p", (void *)(uintptr_t)ctx->uc_mcontext.gregs[REG_RIP]);
+    }
+#endif
     uintptr_t a = (uintptr_t)si->si_addr, b = (uintptr_t)g_mem_base;
     char msg[256];
     uint32_t fn = tm_cpu_bound() ? g_cur_func : 0;      /* host-only threads have no guest state */
@@ -62,6 +87,29 @@ static void fatal_hold(const char *why) {
     (void)why;
     /* keep the activity alive with the stop reason on screen */
     for (;;) pause();
+}
+
+
+JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeSetPublicLogFd(JNIEnv *env, jclass c, jint fd) {
+    (void)env; (void)c;
+    if (fd < 0) return;
+    int copy = dup(fd);
+    if (copy < 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "FC2Recomp", "dup public log fd failed");
+        return;
+    }
+    FILE *stream = fdopen(copy, "a");
+    if (!stream) {
+        close(copy);
+        __android_log_print(ANDROID_LOG_ERROR, "FC2Recomp", "fdopen public log fd failed");
+        return;
+    }
+    setvbuf(stream, NULL, _IOLBF, 0);
+    pthread_mutex_lock(&g_mu);
+    if (g_download_log) fclose(g_download_log);
+    g_download_log = stream;
+    pthread_mutex_unlock(&g_mu);
+    __android_log_print(ANDROID_LOG_INFO, "FC2Recomp", "public log mirror enabled: Download/FC2RecompLogs/fc2recomp.log");
 }
 
 static void *boot(void *arg) {

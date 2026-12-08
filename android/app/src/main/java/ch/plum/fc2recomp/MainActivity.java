@@ -7,6 +7,9 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.provider.OpenableColumns;
+import android.provider.MediaStore;
+import android.os.ParcelFileDescriptor;
+import android.content.ContentValues;
 import android.view.Gravity;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -53,6 +56,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("fc2recomp"); }
 
     static native void nativeStart(String exePath, String gameDir, String userDir, String tempDir);
+    static native void nativeSetPublicLogFd(int fd);
     static native String nativeStatus();
     static native String nativeLogTail();
     static native void nativeSetSurface(Surface surface);
@@ -831,6 +835,45 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
     }
 
+
+    /** Creates/replaces the user-readable log in Downloads using MediaStore (works with scoped storage). */
+    private ParcelFileDescriptor openPublicLogFile() {
+        final String relativePath = "Download/FC2RecompLogs/";
+        final String displayName = "fc2recomp.log";
+        android.content.ContentResolver resolver = getContentResolver();
+        Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        Cursor old = null;
+        try {
+            old = resolver.query(collection,
+                    new String[] { MediaStore.MediaColumns._ID },
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                    new String[] { displayName, relativePath }, null);
+            if (old != null) {
+                while (old.moveToNext()) {
+                    long id = old.getLong(0);
+                    resolver.delete(Uri.withAppendedPath(collection, Long.toString(id)), null, null);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "could not replace old public log", e);
+        } finally {
+            if (old != null) old.close();
+        }
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        try {
+            Uri uri = resolver.insert(collection, values);
+            if (uri == null) return null;
+            return resolver.openFileDescriptor(uri, "w");
+        } catch (Exception e) {
+            Log.e(TAG, "could not create public log in Downloads", e);
+            return null;
+        }
+    }
+
     void startGame() {
         if (started || !gameReady() || importer != null) return;
         if (!surfaceReady) { startPending = true; return; }
@@ -872,6 +915,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         // the engine only looks for newly connected XInput pads now and then, so a
         // first button press on a "not yet connected" pad would be missed.
         assignPads();
+        // Mirror the native runtime log into the public Downloads folder. Native code duplicates
+        // the descriptor, so it remains valid after this ParcelFileDescriptor is closed.
+        try (ParcelFileDescriptor publicLog = openPublicLogFile()) {
+            if (publicLog != null) nativeSetPublicLogFd(publicLog.getFd());
+            else Log.w(TAG, "public log unavailable; keeping private app log only");
+        } catch (Exception e) {
+            Log.e(TAG, "public log setup failed", e);
+        }
         nativeStart(new File(gameDir(), "bin/FarCry2.exe").getAbsolutePath(), gameDir().getAbsolutePath(),
                 user.getAbsolutePath(), temp.getAbsolutePath());
     }
