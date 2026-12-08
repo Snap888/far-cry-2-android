@@ -1,14 +1,14 @@
 package ch.plum.fc2recomp;
 
-import android.util.DisplayMetrics;
-
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.TransformerFactory;
@@ -113,8 +113,11 @@ final class GamerProfile {
             out.flush();
             out.getFD().sync();
         }
-        if (file.exists() && !file.delete()) throw new java.io.IOException("Cannot replace GamerProfile.xml");
-        if (!tmp.renameTo(file)) throw new java.io.IOException("Cannot commit GamerProfile.xml");
+        try {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private static Document parse(File f) throws Exception {
