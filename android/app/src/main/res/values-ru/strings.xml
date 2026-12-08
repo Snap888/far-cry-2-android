@@ -151,4 +151,12 @@
     <string name="value_on">ВКЛ</string>
     <string name="value_off">ВЫКЛ</string>
 
+
+    <string name="graphics_brightness">Яркость</string>
+    <string name="graphics_contrast">Контрастность</string>
+    <string name="graphics_show_fps">Показывать FPS в игре</string>
+    <string name="graphics_disable_mip0">Отключить загрузку mip 0</string>
+    <string name="graphics_async_shaders">Асинхронная загрузка шейдеров</string>
+    <string name="graphics_buffered_frames">Максимум буферизованных кадров</string>
+
 </resources>
