@@ -160,6 +160,13 @@ static int fs_log(void) {
 static uint32_t open_file(const char *winpath, uint32_t access, uint32_t disp, uint32_t attrs) {
     char host[2048];
     tm_path_to_host(winpath, host, sizeof host);
+    if (strcasestr(winpath, "GamerProfile.xml")) {
+        struct stat profile_st;
+        int profile_exists = stat(host, &profile_st) == 0;
+        TM_INFO("GAMERPROFILE_OPEN guest='%s' host='%s' access=0x%08X disposition=%u exists=%d size=%lld",
+                winpath, host, access, disp, profile_exists,
+                profile_exists ? (long long)profile_st.st_size : 0LL);
+    }
     if (fs_log() && (strcasestr(winpath, ".Map.Gbx") || strcasestr(winpath, "FileList") || strcasestr(winpath, "MapsGhosts") || strcasestr(winpath, "\\Maps\\")))
         TM_INFO("fs: CreateFile(%s, access %X, disp %u) -> %s", winpath, access, disp, host);
     int flags = 0;
