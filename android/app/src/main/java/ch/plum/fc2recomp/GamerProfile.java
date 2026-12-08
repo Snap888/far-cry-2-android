@@ -18,7 +18,7 @@ import javax.xml.transform.stream.StreamResult;
 /** Reads and updates Far Cry 2's GamerProfile.xml without discarding unknown profile data. */
 final class GamerProfile {
     static final String[] QUALITY = {"low", "medium", "high"};
-    static final String[] RESOLUTIONS = {"2266x1080", "1920x1080", "1600x900", "1280x720", "1280x960", "800x600"};
+    static final String[] RESOLUTIONS = {"640x480", "800x600", "960x540", "1024x768", "1152x648", "1280x720", "1280x800", "1280x960", "1366x768", "1440x900", "1600x900", "1600x1200", "1920x1080", "2240x1080", "2266x1080", "2400x1080", "2560x1440"};
     static final String[] LEVELS = {"low", "medium", "high"};
 
     static final class Settings {
