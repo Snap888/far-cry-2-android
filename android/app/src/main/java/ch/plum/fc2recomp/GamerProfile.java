@@ -1,0 +1,161 @@
+package ch.plum.fc2recomp;
+
+import android.util.DisplayMetrics;
+
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+
+/** Reads and updates Far Cry 2's GamerProfile.xml without discarding unknown profile data. */
+final class GamerProfile {
+    static final String[] QUALITY = {"low", "medium", "high", "veryhigh"};
+    static final String[] RESOLUTIONS = {"2266x1080", "1920x1080", "1600x900", "1280x720", "1280x960", "800x600"};
+    static final String[] LEVELS = {"low", "medium", "high", "veryhigh"};
+
+    static final class Settings {
+        String resolution = "2266x1080";
+        String quality = "medium";
+        boolean fullscreen = true;
+        boolean vsync = false;
+        boolean forceWidescreen = false;
+        int msaa = 0;
+        String texture = "medium";
+        String shadows = "medium";
+        String postFx = "medium";
+        String water = "medium";
+        String vegetation = "medium";
+        boolean hdr = false;
+        boolean bloom = true;
+    }
+
+    private GamerProfile() { }
+
+    static Settings load(File file) {
+        Settings s = new Settings();
+        if (!file.isFile()) return s;
+        try {
+            Document d = parse(file);
+            Element render = child(d.getDocumentElement(), "RenderProfile");
+            if (render == null) return s;
+            int w = integer(render, "ResolutionX", 2266), h = integer(render, "ResolutionY", 1080);
+            s.resolution = w + "x" + h;
+            s.quality = value(render, "Quality", s.quality).toLowerCase();
+            s.fullscreen = integer(render, "Fullscreen", 1) != 0;
+            s.vsync = integer(render, "VSync", 0) != 0;
+            s.forceWidescreen = integer(render, "ForceWidescreen", 0) != 0;
+            s.msaa = Math.max(0, Math.min(8, integer(render, "MultiSampleMode", 0)));
+            Element custom = child(render, "CustomQuality");
+            Element q = custom == null ? null : qualityNode(custom, "custom");
+            if (q != null) {
+                s.texture = value(q, "TextureQuality", s.texture).toLowerCase();
+                s.shadows = value(q, "ShadowQuality", s.shadows).toLowerCase();
+                s.postFx = value(q, "PostFxQuality", s.postFx).toLowerCase();
+                s.water = value(q, "WaterQuality", s.water).toLowerCase();
+                s.vegetation = value(q, "VegetationQuality", s.vegetation).toLowerCase();
+                s.hdr = integer(q, "Hdr", 0) != 0;
+                s.bloom = integer(q, "Bloom", 1) != 0;
+            }
+        } catch (Exception ignored) { }
+        return s;
+    }
+
+    static void save(File file, Settings s) throws Exception {
+        Document d = file.isFile() ? parse(file) : newDocument();
+        Element root = d.getDocumentElement();
+        Element render = child(root, "RenderProfile");
+        if (render == null) { render = d.createElement("RenderProfile"); root.appendChild(render); }
+        String[] wh = s.resolution.split("x", 2);
+        attr(render, "ResolutionX", wh[0]);
+        attr(render, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
+        attr(render, "Quality", s.quality);
+        attr(render, "Fullscreen", s.fullscreen ? "1" : "0");
+        attr(render, "Maximized", "0");
+        attr(render, "VSync", s.vsync ? "1" : "0");
+        attr(render, "ForceWidescreen", s.forceWidescreen ? "1" : "0");
+        attr(render, "MultiSampleMode", Integer.toString(s.msaa));
+        attr(render, "Platform", "d3d9");
+
+        Element custom = child(render, "CustomQuality");
+        if (custom == null) { custom = d.createElement("CustomQuality"); render.appendChild(custom); }
+        Element q = qualityNode(custom, "custom");
+        if (q == null) { q = d.createElement("quality"); attr(q, "id", "custom"); custom.appendChild(q); }
+        attr(q, "ResolutionX", wh[0]);
+        attr(q, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
+        for (String key : new String[]{"EnvironmentQuality", "AntiPortalQuality", "DepthPassQuality",
+                "GeometryQuality", "AmbientQuality"}) attr(q, key, s.quality);
+        attr(q, "TextureQuality", s.texture);
+        attr(q, "TextureResolutionQuality", s.texture);
+        attr(q, "ShadowQuality", s.shadows);
+        attr(q, "PostFxQuality", s.postFx);
+        attr(q, "WaterQuality", s.water);
+        attr(q, "VegetationQuality", s.vegetation);
+        attr(q, "Hdr", s.hdr ? "1" : "0");
+        attr(q, "HdrFP32", s.hdr ? "1" : "0");
+        attr(q, "Bloom", s.bloom ? "1" : "0");
+
+        File parent = file.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new java.io.IOException("Cannot create profile directory");
+        File tmp = new File(parent, file.getName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            var transformer = TransformerFactory.newInstance().newTransformer();
+            transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            transformer.transform(new DOMSource(d), new StreamResult(out));
+            out.flush();
+            out.getFD().sync();
+        }
+        if (file.exists() && !file.delete()) throw new java.io.IOException("Cannot replace GamerProfile.xml");
+        if (!tmp.renameTo(file)) throw new java.io.IOException("Cannot commit GamerProfile.xml");
+    }
+
+    private static Document parse(File f) throws Exception {
+        DocumentBuilderFactory fct = DocumentBuilderFactory.newInstance();
+        fct.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        fct.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        fct.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        fct.setXIncludeAware(false);
+        fct.setExpandEntityReferences(false);
+        return fct.newDocumentBuilder().parse(f);
+    }
+
+    private static Document newDocument() throws Exception {
+        Document d = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+        d.appendChild(d.createElement("GamerProfile"));
+        return d;
+    }
+
+    private static Element child(Element parent, String name) {
+        if (parent == null) return null;
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling())
+            if (n instanceof Element && name.equals(n.getNodeName())) return (Element)n;
+        return null;
+    }
+
+    private static Element qualityNode(Element parent, String id) {
+        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n instanceof Element && "quality".equals(n.getNodeName())
+                    && id.equals(((Element)n).getAttribute("id"))) return (Element)n;
+        }
+        return null;
+    }
+
+    private static String value(Element e, String key, String fallback) {
+        String v = e.getAttribute(key);
+        return v == null || v.isEmpty() ? fallback : v;
+    }
+
+    private static int integer(Element e, String key, int fallback) {
+        try { return Integer.parseInt(e.getAttribute(key)); } catch (Exception ignored) { return fallback; }
+    }
+
+    private static void attr(Element e, String key, String value) { e.setAttribute(key, value); }
+}
