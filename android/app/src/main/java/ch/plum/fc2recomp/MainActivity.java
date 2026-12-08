@@ -346,8 +346,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             @Override public void manageDrivers() { showDriverManager(); }
             @Override public void importSaves() { pickSaveFiles(); }
             @Override public void exportSaves() { chooseSaveToExport(); }
-            @Override public GamerProfile.Settings loadGraphicsSettings() { return GamerProfile.load(gamerProfileFile()); }
-            @Override public void saveGraphicsSettings(GamerProfile.Settings settings) throws Exception { GamerProfile.save(gamerProfileFile(), settings); }
+            @Override public GamerProfile.Settings loadGraphicsSettings() { return loadLauncherGraphicsSettings(); }
+            @Override public void saveGraphicsSettings(GamerProfile.Settings settings) throws Exception { saveLauncherGraphicsSettings(settings); }
             @Override public void quit() { quitApplication(); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -519,9 +519,49 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         String name = getIntent().getStringExtra("user");
         return new File(getExternalFilesDir(null), name != null && name.matches("[A-Za-z0-9_-]+") ? name : "user");
     }
-    /** Mirrors the guest Documents/My Games/Far Cry 2 profile location. */
+    /** Exact host path for the profile visible to the guest as C:\\Users\\Player\\Documents\\My Games\\Far Cry 2. */
     File gamerProfileFile() {
         return new File(userDir(), "Users/Player/Documents/My Games/Far Cry 2/GamerProfile.xml");
+    }
+
+    /** Launcher-owned copy: the game may rewrite GamerProfile.xml while shutting down. */
+    private File gamerProfileBackupFile() {
+        return new File(userDir(), "GamerProfile.launcher.xml");
+    }
+
+    private GamerProfile.Settings loadLauncherGraphicsSettings() {
+        File backup = gamerProfileBackupFile();
+        if (backup.isFile()) return GamerProfile.load(backup);
+        GamerProfile.Settings settings = GamerProfile.load(gamerProfileFile());
+        try { GamerProfile.save(backup, settings); }
+        catch (Exception e) { Log.e(TAG, "Cannot create launcher graphics profile backup", e); }
+        return settings;
+    }
+
+    private void saveLauncherGraphicsSettings(GamerProfile.Settings settings) throws Exception {
+        // Persist the launcher-owned copy first. It remains authoritative even if the game
+        // rewrites its own profile with defaults or values changed in-game.
+        GamerProfile.save(gamerProfileBackupFile(), settings);
+        GamerProfile.save(gamerProfileFile(), settings);
+        Log.i(TAG, "Graphics profile saved: " + gamerProfileFile().getAbsolutePath()
+                + " (backup " + gamerProfileBackupFile().getAbsolutePath() + ")");
+    }
+
+    private void restoreLauncherGraphicsProfile() {
+        File backup = gamerProfileBackupFile();
+        File actual = gamerProfileFile();
+        try {
+            if (backup.isFile()) {
+                GamerProfile.save(actual, GamerProfile.load(backup));
+                Log.i(TAG, "Restored launcher graphics profile before game start: " + actual.getAbsolutePath());
+            } else if (actual.isFile()) {
+                GamerProfile.save(backup, GamerProfile.load(actual));
+            } else {
+                Log.w(TAG, "GamerProfile.xml does not exist yet: " + actual.getAbsolutePath());
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to restore launcher graphics profile", e);
+        }
     }
 
     boolean gameReady() { return GameImporter.installed(gameDir()); }
@@ -842,6 +882,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     void startGame() {
         if (started || !gameReady() || importer != null) return;
         if (!surfaceReady) { startPending = true; return; }
+        restoreLauncherGraphicsProfile();
         started = true;
         launcher.root.setVisibility(View.GONE);
         kbdButton.setVisibility(View.VISIBLE);
