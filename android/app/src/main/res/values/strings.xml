@@ -130,4 +130,26 @@
     <string name="analog_aim_assist_input">Trackpad camera (XInput / Aim Assist)</string>
     <string name="analog_aim_assist_note">Finger movement is converted to an accelerated virtual right-stick signal (RX/RY). The stick recentres when your finger stops; the game decides whether native aim assist activates.</string>
     <string name="analog_invert_camera_y">Invert camera Y</string>
+
+    <string name="btn_graphics">GRAPHICS SETTINGS</string>
+    <string name="graphics_info">Changes are saved to GamerProfile.xml and take effect the next time the game starts. Tap a row to cycle its value.</string>
+    <string name="graphics_resolution">Resolution</string>
+    <string name="graphics_quality">Overall quality</string>
+    <string name="graphics_fullscreen">Fullscreen</string>
+    <string name="graphics_vsync">Vertical sync</string>
+    <string name="graphics_widescreen">Force widescreen</string>
+    <string name="graphics_msaa">MSAA samples</string>
+    <string name="graphics_texture">Texture quality</string>
+    <string name="graphics_shadows">Shadow quality</string>
+    <string name="graphics_postfx">Post-processing quality</string>
+    <string name="graphics_water">Water quality</string>
+    <string name="graphics_vegetation">Vegetation quality</string>
+    <string name="graphics_hdr">HDR</string>
+    <string name="graphics_bloom">Bloom</string>
+    <string name="graphics_save">SAVE GRAPHICS PROFILE</string>
+    <string name="graphics_saved">Graphics settings saved to GamerProfile.xml. Restart the game to apply them.</string>
+    <string name="graphics_save_failed">Could not save GamerProfile.xml: %1$s</string>
+    <string name="value_on">ON</string>
+    <string name="value_off">OFF</string>
+
 </resources>
