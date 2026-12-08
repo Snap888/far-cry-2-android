@@ -129,4 +129,26 @@
     <string name="analog_aim_assist_input">Сенсорная панель камеры (XInput / Aim Assist)</string>
     <string name="analog_aim_assist_note">Движение пальца преобразуется в ускоренный сигнал виртуального правого стика (RX/RY). При остановке пальца стик возвращается в центр; включение штатного ассистента зависит от игры.</string>
     <string name="analog_invert_camera_y">Инвертировать ось Y камеры</string>
+
+    <string name="btn_graphics">НАСТРОЙКИ ГРАФИКИ</string>
+    <string name="graphics_info">Изменения записываются в GamerProfile.xml и применяются при следующем запуске игры. Нажмите на параметр, чтобы изменить значение.</string>
+    <string name="graphics_resolution">Разрешение</string>
+    <string name="graphics_quality">Общее качество</string>
+    <string name="graphics_fullscreen">Полноэкранный режим</string>
+    <string name="graphics_vsync">Вертикальная синхронизация</string>
+    <string name="graphics_widescreen">Принудительный широкоформатный режим</string>
+    <string name="graphics_msaa">Сглаживание MSAA</string>
+    <string name="graphics_texture">Качество текстур</string>
+    <string name="graphics_shadows">Качество теней</string>
+    <string name="graphics_postfx">Качество постобработки</string>
+    <string name="graphics_water">Качество воды</string>
+    <string name="graphics_vegetation">Качество растительности</string>
+    <string name="graphics_hdr">HDR</string>
+    <string name="graphics_bloom">Свечение (Bloom)</string>
+    <string name="graphics_save">СОХРАНИТЬ НАСТРОЙКИ ГРАФИКИ</string>
+    <string name="graphics_saved">Настройки сохранены в GamerProfile.xml. Перезапустите игру для применения.</string>
+    <string name="graphics_save_failed">Не удалось сохранить GamerProfile.xml: %1$s</string>
+    <string name="value_on">ВКЛ</string>
+    <string name="value_off">ВЫКЛ</string>
+
 </resources>
