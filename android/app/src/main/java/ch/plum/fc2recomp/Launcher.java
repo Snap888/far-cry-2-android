@@ -328,7 +328,7 @@ final class Launcher {
         info.setPadding(dp(4), 0, dp(4), dp(8));
         panel.addView(info);
 
-        addGraphicsChoice(R.string.graphics_resolution, GamerProfile.RESOLUTIONS, () -> graphicsDraft.resolution, v -> graphicsDraft.resolution = v);
+        addGraphicsDropdown(R.string.graphics_resolution, GamerProfile.RESOLUTIONS, () -> graphicsDraft.resolution, v -> graphicsDraft.resolution = v);
         addGraphicsChoice(R.string.graphics_quality, GamerProfile.QUALITY, () -> graphicsDraft.quality, v -> graphicsDraft.quality = v);
         addGraphicsToggle(R.string.graphics_fullscreen, () -> graphicsDraft.fullscreen, v -> graphicsDraft.fullscreen = v);
         addGraphicsToggle(R.string.graphics_vsync, () -> graphicsDraft.vsync, v -> graphicsDraft.vsync = v);
@@ -365,6 +365,33 @@ final class Launcher {
     private interface StringSetter { void set(String value); }
     private interface BoolValue { boolean get(); }
     private interface BoolSetter { void set(boolean value); }
+
+    private void addGraphicsDropdown(int label, String[] values, StringValue get, StringSetter set) {
+        TextView caption = text(S.t(label), 14, DIM, true);
+        caption.setPadding(dp(4), dp(10), dp(4), dp(4));
+        panel.addView(caption);
+
+        java.util.ArrayList<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(values));
+        String current = get.get();
+        if (current != null && !options.contains(current)) options.add(0, current);
+        android.widget.Spinner spinner = new android.widget.Spinner(a);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                a, android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        int selected = options.indexOf(current);
+        spinner.setSelection(Math.max(0, selected));
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                String chosen = options.get(position);
+                if (!chosen.equals(get.get())) set.set(chosen);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
+        lp.topMargin = dp(2);
+        panel.addView(spinner, lp);
+    }
 
     private void addGraphicsChoice(int label, String[] values, StringValue get, StringSetter set) {
         TextView item = (TextView) button("", false, null);
