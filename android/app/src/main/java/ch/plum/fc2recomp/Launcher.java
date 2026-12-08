@@ -378,7 +378,7 @@ final class Launcher {
         item.setOnClickListener(v -> {
             String cur = get.get(); int idx = 0;
             for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { idx = i; break; }
-            set(values[(idx + 1) % values.length]); refresh.run();
+            set.set(values[(idx + 1) % values.length]); refresh.run();
         });
         panel.addView(item);
     }
