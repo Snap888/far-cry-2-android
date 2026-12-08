@@ -91,7 +91,7 @@ final class GamerProfile {
         attr(q, "ResolutionX", wh[0]);
         attr(q, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
         for (String key : new String[]{"EnvironmentQuality", "AntiPortalQuality", "DepthPassQuality",
-                "GeometryQuality", "AmbientQuality"}) attr(q, key, s.quality);
+                "GeometryQuality", "AmbientQuality", "TerrainQuality"}) attr(q, key, s.quality);
         attr(q, "TextureQuality", s.texture);
         attr(q, "TextureResolutionQuality", s.texture);
         attr(q, "ShadowQuality", s.shadows);
