@@ -2,7 +2,7 @@ name: Android APK (Lazy JIT)
 
 on:
   push:
-    branches: [main]
+    branches: [main, graphic_settings]
   pull_request:
     branches: [main]
   workflow_dispatch:
