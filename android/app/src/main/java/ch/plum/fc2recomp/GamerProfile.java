@@ -17,9 +17,9 @@ import javax.xml.transform.stream.StreamResult;
 
 /** Reads and updates Far Cry 2's GamerProfile.xml without discarding unknown profile data. */
 final class GamerProfile {
-    static final String[] QUALITY = {"low", "medium", "high", "veryhigh"};
+    static final String[] QUALITY = {"low", "medium", "high"};
     static final String[] RESOLUTIONS = {"2266x1080", "1920x1080", "1600x900", "1280x720", "1280x960", "800x600"};
-    static final String[] LEVELS = {"low", "medium", "high", "veryhigh"};
+    static final String[] LEVELS = {"low", "medium", "high"};
 
     static final class Settings {
         String resolution = "2266x1080";
@@ -132,8 +132,58 @@ final class GamerProfile {
 
     private static Document newDocument() throws Exception {
         Document d = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
-        d.appendChild(d.createElement("GamerProfile"));
+        Element root = d.createElement("GamerProfile");
+        d.appendChild(root);
+        append(d, root, "SoundProfile", "MusicEnabled", "1", "MasterVolume", "100");
+
+        Element render = append(d, root, "RenderProfile",
+                "MultiSampleMode", "0", "AlphaToCoverage", "0", "ResolutionX", "2266", "ResolutionY", "1080",
+                "Quality", "medium", "Fullscreen", "1", "Maximized", "0", "ForceWidescreen", "0",
+                "WidescreenFOV", "0", "AspectRatio", "0", "VSync", "0", "RefreshRate", "60",
+                "DisableMip0Loading", "0", "MaxDriverBufferedFrames", "0", "Platform", "d3d9",
+                "ShowFPS", "0", "ClustersZPassMaxLOD", "1", "Brightness", "1", "Contrast", "1",
+                "GammaRamp", "1", "GammaRampR", "1", "GammaRampG", "1", "GammaRampB", "1",
+                "AllowAsynchShaderLoading", "1");
+        Element custom = append(d, render, "CustomQuality");
+        append(d, custom, "quality", "ResolutionX", "2266", "ResolutionY", "1080",
+                "EnvironmentQuality", "medium", "AntiPortalQuality", "medium", "PostFxQuality", "medium",
+                "TextureQuality", "medium", "TextureResolutionQuality", "medium", "WaterQuality", "medium",
+                "DepthPassQuality", "medium", "VegetationQuality", "medium", "TerrainQuality", "medium",
+                "GeometryQuality", "medium", "AmbientQuality", "medium", "ShadowQuality", "medium",
+                "Hdr", "0", "HdrFP32", "0", "Bloom", "1", "id", "custom");
+        append(d, custom, "quality", "ResolutionX", "800", "ResolutionY", "600",
+                "EnvironmentQuality", "high", "AntiPortalQuality", "high", "PostFxQuality", "high",
+                "TextureQuality", "high", "TextureResolutionQuality", "high", "WaterQuality", "high",
+                "DepthPassQuality", "high", "VegetationQuality", "high", "TerrainQuality", "high",
+                "GeometryQuality", "high", "AmbientQuality", "high", "ShadowQuality", "high",
+                "Hdr", "1", "HdrFP32", "1", "Bloom", "1", "id", "customd3d10");
+
+        Element network = append(d, root, "NetworkProfile", "CustomMapMaxUploadRateOnline", "10240",
+                "OnlineEnginePort", "9000", "OnlineServicePort", "9001", "FileTransferHostPort", "9002",
+                "FileTransferClientPort", "9003", "LanBroadcastPort", "9004", "ScanFreePorts", "1",
+                "ScanPortRange", "1000", "ScanPortStart", "9000", "SessionProvider", "",
+                "DetectPublicAddress", "1", "MaxUploadOnline", "768");
+        append(d, network, "Accounts");
+        Element game = append(d, root, "GameProfile", "Sensitivity", "1.1", "Invert_y", "0",
+                "UseMouseSmooth", "1", "Smoothness", "1", "Smoothness_Ironsight", "1",
+                "HelpCrosshair", "1", "UseCompassMiniMap", "1", "UseRoadSignHilight", "1",
+                "UseSubtitles", "1", "UseAmbx", "0", "Autosave", "1", "Machete", "0",
+                "DifficultyLevel", "1", "ClanTag", "");
+        append(d, game, "FireConfig", "QualitySetting", "Low");
+        Element tree = append(d, root, "RealTreeProfile", "Quality", "Low");
+        append(d, tree, "CustomQuality");
+        Element engine = append(d, root, "EngineProfile");
+        append(d, engine, "PhysicConfig", "QualitySetting", "Low");
+        append(d, engine, "QcConfig", "GatherFPS", "1", "GatherAICnt", "1", "IsQcTester", "0");
+        append(d, engine, "InputConfig");
         return d;
+    }
+
+    private static Element append(Document d, Element parent, String name, String... attributes) {
+        Element e = d.createElement(name);
+        for (int i = 0; i + 1 < attributes.length; i += 2) e.setAttribute(attributes[i], attributes[i + 1]);
+        parent.appendChild(e);
+        return e;
     }
 
     private static Element child(Element parent, String name) {
