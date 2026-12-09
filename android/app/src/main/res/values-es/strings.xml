@@ -141,6 +141,14 @@
     <string name="graphics_vsync">Sincronización vertical</string>
     <string name="graphics_widescreen">Forzar formato panorámico</string>
     <string name="graphics_msaa">Antialiasing MSAA</string>
+    <string name="graphics_environment">Calidad del entorno</string>
+    <string name="graphics_antiportal">Calidad antiportal</string>
+    <string name="graphics_depthpass">Calidad del paso de profundidad</string>
+    <string name="graphics_geometry">Calidad de geometría</string>
+    <string name="graphics_ambient">Calidad ambiental</string>
+    <string name="graphics_terrain">Calidad del terreno</string>
+    <string name="graphics_texture_resolution">Resolución de texturas</string>
+    <string name="graphics_value_off">Desactivado</string>
     <string name="graphics_texture">Calidad de texturas</string>
     <string name="graphics_shadows">Calidad de sombras</string>
     <string name="graphics_postfx">Calidad del posprocesado</string>
