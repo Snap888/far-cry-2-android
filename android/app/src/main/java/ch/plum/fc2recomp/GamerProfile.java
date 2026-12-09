@@ -423,14 +423,12 @@ final class GamerProfile {
 
     private static String normalizeResolution(int width, int height) {
         if (width > 0 && height > 0) {
-            if (width * 9L == height * 16L) {
-                String exact = width + "x" + height;
-                return isSupportedResolution(exact) ? exact : "1920x1080";
-            }
-            if (width * 9L == height * 20L) {
-                String exact = width + "x" + height;
-                return isSupportedResolution(exact) ? exact : "2400x1080";
-            }
+            // Preserve every explicitly supported mode, including conventional 854x480
+            // widescreen, whose integer dimensions are a tiny fraction off exact 16:9.
+            String exact = width + "x" + height;
+            if (isSupportedResolution(exact)) return exact;
+            if (width * 9L == height * 16L) return "1920x1080";
+            if (width * 9L == height * 20L) return "2400x1080";
         }
         return "2400x1080";
     }
