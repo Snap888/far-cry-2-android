@@ -143,6 +143,14 @@
     <string name="graphics_vsync">Вертикальная синхронизация</string>
     <string name="graphics_widescreen">Принудительный широкоформатный режим</string>
     <string name="graphics_msaa">Сглаживание MSAA</string>
+    <string name="graphics_environment">Качество окружения</string>
+    <string name="graphics_antiportal">Качество отсечения объектов</string>
+    <string name="graphics_depthpass">Качество прохода глубины</string>
+    <string name="graphics_geometry">Качество геометрии</string>
+    <string name="graphics_ambient">Качество фонового освещения</string>
+    <string name="graphics_terrain">Качество ландшафта</string>
+    <string name="graphics_texture_resolution">Разрешение текстур</string>
+    <string name="graphics_value_off">Выкл.</string>
     <string name="graphics_texture">Качество текстур</string>
     <string name="graphics_shadows">Качество теней</string>
     <string name="graphics_postfx">Качество постобработки</string>
