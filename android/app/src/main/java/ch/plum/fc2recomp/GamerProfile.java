@@ -201,12 +201,45 @@ final class GamerProfile {
 
     private static Document parse(File f) throws Exception {
         DocumentBuilderFactory fct = DocumentBuilderFactory.newInstance();
-        fct.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        fct.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        fct.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        fct.setXIncludeAware(false);
+
+        // Android's built-in XML provider does not implement every Xerces feature.
+        // Treat unsupported hardening flags as optional instead of making every save fail.
+        setFeatureIfSupported(fct, javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        setFeatureIfSupported(fct, "http://apache.org/xml/features/disallow-doctype-decl", true);
+        setFeatureIfSupported(fct, "http://xml.org/sax/features/external-general-entities", false);
+        setFeatureIfSupported(fct, "http://xml.org/sax/features/external-parameter-entities", false);
+        setFeatureIfSupported(fct, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        try {
+            fct.setXIncludeAware(false);
+        } catch (UnsupportedOperationException ignored) {
+            // XInclude is not supported by some Android parser implementations.
+        }
         fct.setExpandEntityReferences(false);
-        return fct.newDocumentBuilder().parse(f);
+
+        javax.xml.parsers.DocumentBuilder builder = fct.newDocumentBuilder();
+        // Defense in depth for providers that ignore the SAX external-entity flags.
+        // GamerProfile.xml has no legitimate external entities; never fetch a URI while
+        // reading a local game profile.
+        builder.setEntityResolver((publicId, systemId) -> {
+            if (systemId != null || publicId != null) {
+                throw new org.xml.sax.SAXException("External XML entities are not allowed in GamerProfile.xml");
+            }
+            return new org.xml.sax.InputSource(new java.io.StringReader(""));
+        });
+        return builder.parse(f);
+    }
+
+    private static void setFeatureIfSupported(DocumentBuilderFactory factory,
+                                               String feature, boolean enabled) {
+        try {
+            factory.setFeature(feature, enabled);
+        } catch (javax.xml.parsers.ParserConfigurationException
+                 | org.xml.sax.SAXNotRecognizedException
+                 | org.xml.sax.SAXNotSupportedException
+                 | AbstractMethodError | UnsupportedOperationException ignored) {
+            android.util.Log.w("FC2Recomp", "XML parser does not support feature "
+                    + feature + "; using entity resolver protections");
+        }
     }
 
     private static Document newDocument() throws Exception {
