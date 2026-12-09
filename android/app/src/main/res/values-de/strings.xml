@@ -140,6 +140,16 @@
     <string name="graphics_fullscreen">Vollbildmodus</string>
     <string name="graphics_vsync">Vertikale Synchronisation</string>
     <string name="graphics_widescreen">Breitbild erzwingen</string>
+    <string name="graphics_widescreen_fov">Breitbild-Sichtfeld verwenden</string>
+    <string name="graphics_depth_of_field">Tiefenschärfe</string>
+    <string name="graphics_cloud_shadows">Wolkenschatten</string>
+    <string name="graphics_motion_blur">Bewegungsunschärfe</string>
+    <string name="graphics_triple_buffering">Dreifache Pufferung</string>
+    <string name="graphics_alpha_to_coverage">Alpha-to-Coverage</string>
+    <string name="graphics_ssao">Bildschirmraum-Umgebungsverdeckung (SSAO)</string>
+    <string name="graphics_god_rays">Lichtstrahlen</string>
+    <string name="graphics_fur">Fellqualität</string>
+    <string name="graphics_tree_tessellation">Baumtessellation</string>
     <string name="graphics_msaa">MSAA-Antialiasing</string>
     <string name="graphics_environment">Umgebungsqualität</string>
     <string name="graphics_antiportal">Anti-Portal-Qualität</string>
