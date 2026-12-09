@@ -131,8 +131,13 @@
     <string name="analog_invert_camera_y">Инвертировать ось Y камеры</string>
 
     <string name="btn_graphics">НАСТРОЙКИ ГРАФИКИ</string>
-    <string name="graphics_info">Изменения записываются в GamerProfile.xml и применяются при следующем запуске игры. Нажмите на параметр, чтобы изменить значение.</string>
+    <string name="graphics_info">Доступны только разрешения 16:9 и 20:9. Пресеты качества: низкое, среднее, высокое и ультра. Изменения записываются в GamerProfile.xml и применяются при следующем запуске игры. Нажмите на параметр, чтобы изменить значение.</string>
     <string name="graphics_resolution">Разрешение</string>
+    <string name="graphics_value_low">Низкое</string>
+    <string name="graphics_value_medium">Среднее</string>
+    <string name="graphics_value_high">Высокое</string>
+    <string name="graphics_value_ultra">Ультра</string>
+    <string name="graphics_value_custom">Свои</string>
     <string name="graphics_quality">Общее качество</string>
     <string name="graphics_fullscreen">Полноэкранный режим</string>
     <string name="graphics_vsync">Вертикальная синхронизация</string>
