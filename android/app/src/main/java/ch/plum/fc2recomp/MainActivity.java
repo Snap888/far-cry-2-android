@@ -346,6 +346,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             @Override public void manageDrivers() { showDriverManager(); }
             @Override public void importSaves() { pickSaveFiles(); }
             @Override public void exportSaves() { chooseSaveToExport(); }
+            @Override public GamerProfile.Settings loadGraphicsSettings() { return loadLauncherGraphicsSettings(); }
+            @Override public void saveGraphicsSettings(GamerProfile.Settings settings) throws Exception { saveLauncherGraphicsSettings(settings); }
             @Override public void quit() { quitApplication(); }
         });
         frame.addView(launcher.root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -512,11 +514,144 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         String name = getIntent().getStringExtra("game_dir");      // development: another game data folder
         return new File(getExternalFilesDir(null), name != null && name.matches("[A-Za-z0-9_-]+") ? name : "FarCry2");
     }
-    /** Game profile/config/log directory; the "user" extra selects another one (e.g. to start from a clean profile). */
+    /**
+     * App-private profile/config/log directory. The guest's C:\\Users tree is rooted here,
+     * so this must match getFilesDir()/user rather than the app's external-files directory.
+     */
     File userDir() {
-        String name = getIntent().getStringExtra("user");
-        return new File(getExternalFilesDir(null), name != null && name.matches("[A-Za-z0-9_-]+") ? name : "user");
+        // Keep one authoritative profile root. The same directory is passed to the
+        // native Win32 filesystem mapper and used by the launcher editor.
+        return new File(getFilesDir(), "user");
     }
+
+    /** Exact host path exposed to the guest as C:\\Users\\Player\\Documents\\My Games\\Far Cry 2. */
+    File gamerProfileFile() {
+        return new File(userDir(), "Users/Player/Documents/My Games/Far Cry 2/GamerProfile.xml");
+    }
+
+    /**
+     * One-time migration from the old external-files location. Copy the original XML bytes
+     * only when the new app-private profile does not exist; never overwrite the live profile.
+     */
+    private void migrateLegacyGamerProfile() {
+        File target = gamerProfileFile();
+        if (target.isFile()) return;
+        File externalRoot = getExternalFilesDir(null);
+        if (externalRoot == null) return;
+        File legacy = new File(new File(externalRoot, "user"),
+                "Users/Player/Documents/My Games/Far Cry 2/GamerProfile.xml");
+        if (!legacy.isFile()) return;
+        File parent = target.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+            Log.e(TAG, "Cannot create app-private GamerProfile directory: " + parent);
+            return;
+        }
+        try (InputStream in = new java.io.FileInputStream(legacy);
+             FileOutputStream out = new FileOutputStream(target)) {
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            out.getFD().sync();
+            Log.i(TAG, "Migrated GamerProfile.xml to app-private path: "
+                    + target.getAbsolutePath() + " bytes=" + target.length());
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to migrate legacy GamerProfile.xml", e);
+        }
+    }
+
+    private GamerProfile.Settings loadLauncherGraphicsSettings() {
+        migrateLegacyGamerProfile();
+        File profile = gamerProfileFile();
+        try {
+            File canonical = profile.getCanonicalFile();
+            Log.i(TAG, "GAMERPROFILE_LOAD path=" + canonical.getAbsolutePath()
+                    + " exists=" + canonical.isFile() + " readable=" + canonical.canRead()
+                    + " bytes=" + (canonical.isFile() ? canonical.length() : 0)
+                    + " modified=" + (canonical.isFile() ? canonical.lastModified() : 0));
+            GamerProfile.Settings loaded = GamerProfile.load(canonical);
+            Log.i(TAG, "GAMERPROFILE_VALUES resolution=" + loaded.resolution
+                    + " quality=" + loaded.quality + " texture=" + loaded.texture
+                    + " shadows=" + loaded.shadows + " postFx=" + loaded.postFx
+                    + " water=" + loaded.water + " vegetation=" + loaded.vegetation
+                    + " vsync=" + loaded.vsync + " fullscreen=" + loaded.fullscreen);
+            return loaded;
+        } catch (Exception e) {
+            Log.e(TAG, "GAMERPROFILE_LOAD_FAILED path=" + profile.getAbsolutePath(), e);
+            return new GamerProfile.Settings();
+        }
+    }
+
+    private static boolean sameGraphicsSettings(GamerProfile.Settings a, GamerProfile.Settings b) {
+        return a != null && b != null
+                && eq(a.resolution, b.resolution) && eq(a.quality, b.quality)
+                && a.fullscreen == b.fullscreen && a.vsync == b.vsync
+                && a.forceWidescreen == b.forceWidescreen && a.msaa == b.msaa
+                && eq(a.texture, b.texture) && eq(a.shadows, b.shadows)
+                && eq(a.postFx, b.postFx) && eq(a.water, b.water)
+                && eq(a.vegetation, b.vegetation) && a.hdr == b.hdr
+                && a.bloom == b.bloom && eq(a.brightness, b.brightness)
+                && eq(a.contrast, b.contrast) && a.showFps == b.showFps
+                && a.disableMip0Loading == b.disableMip0Loading
+                && a.asyncShaderLoading == b.asyncShaderLoading
+                && a.maxDriverBufferedFrames == b.maxDriverBufferedFrames;
+    }
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equalsIgnoreCase(b);
+    }
+
+    private void saveLauncherGraphicsSettings(GamerProfile.Settings settings) throws Exception {
+        if (settings == null) throw new java.io.IOException("Graphics settings are null");
+        File profile = gamerProfileFile().getCanonicalFile();
+        File expected = new File(userDir(), "Users/Player/Documents/My Games/Far Cry 2/GamerProfile.xml").getCanonicalFile();
+        if (!profile.equals(expected)) {
+            throw new java.io.IOException("Unexpected GamerProfile path: " + profile);
+        }
+        File parent = profile.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory())) {
+            throw new java.io.IOException("Cannot create GamerProfile directory: " + parent);
+        }
+        Log.i(TAG, "GAMERPROFILE_SAVE_BEGIN path=" + profile.getAbsolutePath()
+                + " parentWritable=" + parent.canWrite() + " oldBytes="
+                + (profile.isFile() ? profile.length() : 0));
+        GamerProfile.save(profile, settings);
+        GamerProfile.Settings verified = GamerProfile.load(profile);
+        if (!profile.isFile() || profile.length() <= 0 || !profile.canRead()
+                || !sameGraphicsSettings(settings, verified)) {
+            throw new java.io.IOException("GamerProfile write verification failed: path="
+                    + profile.getAbsolutePath() + " exists=" + profile.isFile()
+                    + " bytes=" + (profile.isFile() ? profile.length() : 0)
+                    + " requestedResolution=" + settings.resolution
+                    + " storedResolution=" + verified.resolution
+                    + " requestedQuality=" + settings.quality
+                    + " storedQuality=" + verified.quality);
+        }
+        Log.i(TAG, "GAMERPROFILE_SAVE_OK path=" + profile.getAbsolutePath()
+                + " bytes=" + profile.length() + " modified=" + profile.lastModified()
+                + " resolution=" + verified.resolution + " quality=" + verified.quality
+                + " texture=" + verified.texture + " shadows=" + verified.shadows
+                + " postFx=" + verified.postFx + " water=" + verified.water
+                + " vegetation=" + verified.vegetation + " vsync=" + verified.vsync);
+    }
+
+    private void restoreLauncherGraphicsProfile() {
+        migrateLegacyGamerProfile();
+        File actual = gamerProfileFile();
+        File parent = actual.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            Log.e(TAG, "Cannot create GamerProfile directory before launch: " + parent);
+        }
+        try {
+            File canonical = actual.getCanonicalFile();
+            Log.i(TAG, "GAMERPROFILE_LAUNCH path=" + canonical.getAbsolutePath()
+                    + " exists=" + canonical.isFile() + " readable=" + canonical.canRead()
+                    + " bytes=" + (canonical.isFile() ? canonical.length() : 0)
+                    + " modified=" + (canonical.isFile() ? canonical.lastModified() : 0));
+        } catch (Exception e) {
+            Log.e(TAG, "GAMERPROFILE_LAUNCH_PATH_FAILED", e);
+        }
+    }
+
     boolean gameReady() { return GameImporter.installed(gameDir()); }
 
     void refreshLauncher() {
@@ -835,6 +970,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     void startGame() {
         if (started || !gameReady() || importer != null) return;
         if (!surfaceReady) { startPending = true; return; }
+        restoreLauncherGraphicsProfile();
         started = true;
         launcher.root.setVisibility(View.GONE);
         kbdButton.setVisibility(View.VISIBLE);

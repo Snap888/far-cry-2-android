@@ -37,6 +37,8 @@ final class Launcher {
         void manageDrivers();
         void importSaves();
         void exportSaves();
+        GamerProfile.Settings loadGraphicsSettings();
+        void saveGraphicsSettings(GamerProfile.Settings settings) throws Exception;
         void quit();
     }
 
@@ -53,6 +55,7 @@ final class Launcher {
     private final ProgressBar bar;
     private boolean ready, importing;
     private String page = "main";
+    private GamerProfile.Settings graphicsDraft;
 
     Launcher(Activity a, SharedPreferences prefs, Actions act) {
         this.a = a; this.prefs = prefs; this.act = act;
@@ -191,7 +194,25 @@ final class Launcher {
         return false;
     }
 
-    private void leave() { }
+    /**
+     * Do not silently discard edits when the user presses Back or opens another page.
+     * The explicit Save button remains available, but leaving the graphics page also commits
+     * the current draft. A failed write is surfaced in the launcher status instead of being
+     * mistaken for a successful save.
+     */
+    private void leave() {
+        if (!"graphics".equals(page) || graphicsDraft == null) return;
+        try {
+            act.saveGraphicsSettings(graphicsDraft);
+            graphicsDraft = null;
+            setStatusNotice(S.t(R.string.graphics_saved));
+            android.util.Log.i("FC2Recomp", "GAMERPROFILE_AUTOSAVE_OK");
+        } catch (Exception e) {
+            android.util.Log.e("FC2Recomp", "GAMERPROFILE_AUTOSAVE_FAILED", e);
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            setStatusNotice(S.f(R.string.graphics_save_failed, reason));
+        }
+    }
 
     // ------------------------------------------------------------------ pages
     void showMain() {
@@ -204,6 +225,7 @@ final class Launcher {
         panel.addView(play);
         panel.addView(button(S.t(ready ? R.string.btn_reimport : R.string.btn_import), !ready, x -> showImport()));
         panel.addView(button(S.t(R.string.btn_saves), false, x -> showSaves()));
+        panel.addView(button(S.t(R.string.btn_graphics), false, x -> showGraphicsSettings()));
         panel.addView(button(S.t(R.string.btn_settings), false, x -> showSettings()));
         panel.addView(button(S.t(R.string.btn_quit), false, x -> act.quit()));
         panel.getChildAt(ready ? 0 : 1).requestFocus();
@@ -263,6 +285,7 @@ final class Launcher {
             case "settings": showSettings(); break;
             case "import": showImport(); break;
             case "saves": showSaves(); break;
+            case "graphics": showGraphicsSettings(); break;
             default: showMain();
         }
     }
@@ -311,6 +334,158 @@ final class Launcher {
         panel.addView(note);
         panel.addView(button(S.t(R.string.btn_back), false, x -> showMain()));
         if (first != null) first.requestFocus();
+    }
+
+
+    void showGraphicsSettings() {
+        leave();
+        page = "graphics";
+        graphicsDraft = act.loadGraphicsSettings();
+        panel.removeAllViews();
+        TextView info = text(S.t(R.string.graphics_info), 13, DIM, false);
+        info.setPadding(dp(4), 0, dp(4), dp(8));
+        panel.addView(info);
+
+        addGraphicsDropdown(R.string.graphics_resolution, GamerProfile.RESOLUTIONS, () -> graphicsDraft.resolution, v -> graphicsDraft.resolution = v);
+        addGraphicsChoice(R.string.graphics_quality, GamerProfile.QUALITY, () -> graphicsDraft.quality, v -> GamerProfile.applyPreset(graphicsDraft, v));
+        addGraphicsToggle(R.string.graphics_fullscreen, () -> graphicsDraft.fullscreen, v -> graphicsDraft.fullscreen = v);
+        addGraphicsToggle(R.string.graphics_vsync, () -> graphicsDraft.vsync, v -> graphicsDraft.vsync = v);
+        addGraphicsToggle(R.string.graphics_widescreen, () -> graphicsDraft.forceWidescreen, v -> graphicsDraft.forceWidescreen = v);
+        addGraphicsToggle(R.string.graphics_widescreen_fov, () -> graphicsDraft.widescreenFov, v -> graphicsDraft.widescreenFov = v);
+        addGraphicsToggle(R.string.graphics_depth_of_field, () -> graphicsDraft.depthOfField, v -> graphicsDraft.depthOfField = v);
+        addGraphicsToggle(R.string.graphics_cloud_shadows, () -> graphicsDraft.cloudShadows, v -> graphicsDraft.cloudShadows = v);
+        addGraphicsToggle(R.string.graphics_motion_blur, () -> graphicsDraft.motionBlur, v -> graphicsDraft.motionBlur = v);
+        addGraphicsToggle(R.string.graphics_triple_buffering, () -> graphicsDraft.tripleBuffering, v -> graphicsDraft.tripleBuffering = v);
+        addGraphicsToggle(R.string.graphics_alpha_to_coverage, () -> graphicsDraft.alphaToCoverage, v -> graphicsDraft.alphaToCoverage = v);
+        addGraphicsChoice(R.string.graphics_ssao, new String[]{"0", "1", "2", "3"}, () -> Integer.toString(graphicsDraft.ssaoLevel), v -> graphicsDraft.ssaoLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_god_rays, new String[]{"0", "1", "2"}, () -> Integer.toString(graphicsDraft.godRaysLevel), v -> graphicsDraft.godRaysLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_fur, new String[]{"0", "1", "2"}, () -> Integer.toString(graphicsDraft.furLevel), v -> graphicsDraft.furLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_tree_tessellation, new String[]{"0", "1", "2"}, () -> Integer.toString(graphicsDraft.treeTessellationLevel), v -> graphicsDraft.treeTessellationLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_msaa, new String[]{"0", "2", "4", "8"}, () -> Integer.toString(graphicsDraft.msaa), v -> graphicsDraft.msaa = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_environment, GamerProfile.LEVELS, () -> graphicsDraft.environment, v -> { graphicsDraft.environment = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_antiportal, GamerProfile.LEVELS, () -> graphicsDraft.antiPortal, v -> { graphicsDraft.antiPortal = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_depthpass, GamerProfile.LEVELS, () -> graphicsDraft.depthPass, v -> { graphicsDraft.depthPass = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_geometry, GamerProfile.LEVELS, () -> graphicsDraft.geometry, v -> { graphicsDraft.geometry = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_ambient, GamerProfile.LEVELS, () -> graphicsDraft.ambient, v -> { graphicsDraft.ambient = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_terrain, GamerProfile.LEVELS, () -> graphicsDraft.terrain, v -> { graphicsDraft.terrain = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_texture, GamerProfile.LEVELS, () -> graphicsDraft.texture, v -> { graphicsDraft.texture = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_texture_resolution, GamerProfile.LEVELS, () -> graphicsDraft.textureResolution, v -> { graphicsDraft.textureResolution = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_shadows, GamerProfile.SHADOW_LEVELS, () -> graphicsDraft.shadows, v -> { graphicsDraft.shadows = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_postfx, GamerProfile.LEVELS, () -> graphicsDraft.postFx, v -> { graphicsDraft.postFx = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_water, GamerProfile.LEVELS, () -> graphicsDraft.water, v -> { graphicsDraft.water = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_vegetation, GamerProfile.LEVELS, () -> graphicsDraft.vegetation, v -> { graphicsDraft.vegetation = v; graphicsDraft.quality = "custom"; });
+        addGraphicsToggle(R.string.graphics_hdr, () -> graphicsDraft.hdr, v -> { graphicsDraft.hdr = v; graphicsDraft.quality = "custom"; });
+        addGraphicsToggle(R.string.graphics_bloom, () -> graphicsDraft.bloom, v -> { graphicsDraft.bloom = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_brightness, new String[]{"0.7", "0.8", "0.9", "1.0", "1.1", "1.2", "1.3"}, () -> graphicsDraft.brightness, v -> graphicsDraft.brightness = v);
+        addGraphicsChoice(R.string.graphics_contrast, new String[]{"0.7", "0.8", "0.9", "1.0", "1.1", "1.2", "1.3"}, () -> graphicsDraft.contrast, v -> graphicsDraft.contrast = v);
+        addGraphicsToggle(R.string.graphics_show_fps, () -> graphicsDraft.showFps, v -> graphicsDraft.showFps = v);
+        addGraphicsToggle(R.string.graphics_disable_mip0, () -> graphicsDraft.disableMip0Loading, v -> graphicsDraft.disableMip0Loading = v);
+        addGraphicsToggle(R.string.graphics_async_shaders, () -> graphicsDraft.asyncShaderLoading, v -> graphicsDraft.asyncShaderLoading = v);
+        addGraphicsChoice(R.string.graphics_buffered_frames, new String[]{"0", "1", "2", "3"}, () -> Integer.toString(graphicsDraft.maxDriverBufferedFrames), v -> graphicsDraft.maxDriverBufferedFrames = Integer.parseInt(v));
+
+        panel.addView(button(S.t(R.string.graphics_save), true, v -> {
+            try {
+                act.saveGraphicsSettings(graphicsDraft);
+                graphicsDraft = null; // prevent leave() from performing a redundant second write
+                setStatusNotice(S.t(R.string.graphics_saved));
+                showMain();
+            } catch (Exception e) {
+                setStatusNotice(S.f(R.string.graphics_save_failed, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            }
+        }));
+        panel.addView(button(S.t(R.string.btn_back), false, v -> showMain()));
+        if (panel.getChildCount() > 1) panel.getChildAt(1).requestFocus();
+    }
+
+    private interface StringValue { String get(); }
+    private interface StringSetter { void set(String value); }
+    private interface BoolValue { boolean get(); }
+    private interface BoolSetter { void set(boolean value); }
+
+    /** Commit every graphics edit immediately so Back/process death cannot lose the draft. */
+    private void persistGraphicsDraftAfterEdit() {
+        if (graphicsDraft == null) return;
+        try {
+            act.saveGraphicsSettings(graphicsDraft);
+            android.util.Log.i("FC2Recomp", "GAMERPROFILE_AUTOSAVE_EDIT_OK");
+        } catch (Exception e) {
+            android.util.Log.e("FC2Recomp", "GAMERPROFILE_AUTOSAVE_EDIT_FAILED", e);
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            setStatusNotice(S.f(R.string.graphics_save_failed, reason));
+        }
+    }
+
+    private void addGraphicsDropdown(int label, String[] values, StringValue get, StringSetter set) {
+        TextView caption = text(S.t(label), 14, DIM, true);
+        caption.setPadding(dp(4), dp(10), dp(4), dp(4));
+        panel.addView(caption);
+
+        java.util.ArrayList<String> options = new java.util.ArrayList<>(java.util.Arrays.asList(values));
+        String current = get.get();
+        if (current != null && !options.contains(current)) options.add(0, current);
+        android.widget.Spinner spinner = new android.widget.Spinner(a);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(
+                a, android.R.layout.simple_spinner_item, options);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        int selected = options.indexOf(current);
+        spinner.setSelection(Math.max(0, selected));
+        spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                String chosen = options.get(position);
+                if (!chosen.equals(get.get())) {
+                    set.set(chosen);
+                    persistGraphicsDraftAfterEdit();
+                }
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(52));
+        lp.topMargin = dp(2);
+        panel.addView(spinner, lp);
+    }
+
+    private void addGraphicsChoice(int label, String[] values, StringValue get, StringSetter set) {
+        TextView item = (TextView) button("", false, null);
+        Runnable refresh = () -> {
+            String cur = get.get();
+            int idx = 0;
+            for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { idx = i; break; }
+            item.setText(S.f(R.string.setting_line, S.t(label), graphicsValueLabel(values[idx])));
+        };
+        refresh.run();
+        item.setOnClickListener(v -> {
+            String cur = get.get(); int idx = 0;
+            for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { idx = i; break; }
+            set.set(values[(idx + 1) % values.length]);
+            // Rebuild the graphics page so a preset change refreshes every dependent row.
+            // leave() commits the updated draft before the page reloads it from GamerProfile.xml.
+            showGraphicsSettings();
+        });
+        panel.addView(item);
+    }
+
+    private String graphicsValueLabel(String value) {
+        if ("low".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_low);
+        if ("medium".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_medium);
+        if ("high".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_high);
+        if ("ultra".equalsIgnoreCase(value) || "ultrahigh".equalsIgnoreCase(value)
+                || "veryhigh".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_ultra);
+        if ("custom".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_custom);
+        if ("off".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_off);
+        return value.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    private void addGraphicsToggle(int label, BoolValue get, BoolSetter set) {
+        TextView item = (TextView) button("", false, null);
+        Runnable refresh = () -> item.setText(S.f(R.string.setting_line, S.t(label), S.t(get.get() ? R.string.value_on : R.string.value_off)));
+        refresh.run();
+        item.setOnClickListener(v -> {
+            set.set(!get.get());
+            refresh.run();
+            persistGraphicsDraftAfterEdit();
+        });
+        panel.addView(item);
     }
 
     void setStatusNotice(String msg) {

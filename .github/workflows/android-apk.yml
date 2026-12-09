@@ -2,9 +2,9 @@ name: Android APK (Lazy JIT)
 
 on:
   push:
-    branches: [main]
+    branches: [main, graphic_settings]
   pull_request:
-    branches: [main]
+    branches: [main, feature/touch-look-toggle-controls]
   workflow_dispatch:
 
 permissions:
