@@ -352,8 +352,15 @@ final class Launcher {
         addGraphicsToggle(R.string.graphics_vsync, () -> graphicsDraft.vsync, v -> graphicsDraft.vsync = v);
         addGraphicsToggle(R.string.graphics_widescreen, () -> graphicsDraft.forceWidescreen, v -> graphicsDraft.forceWidescreen = v);
         addGraphicsChoice(R.string.graphics_msaa, new String[]{"0", "2", "4", "8"}, () -> Integer.toString(graphicsDraft.msaa), v -> graphicsDraft.msaa = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_environment, GamerProfile.LEVELS, () -> graphicsDraft.environment, v -> { graphicsDraft.environment = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_antiportal, GamerProfile.LEVELS, () -> graphicsDraft.antiPortal, v -> { graphicsDraft.antiPortal = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_depthpass, GamerProfile.LEVELS, () -> graphicsDraft.depthPass, v -> { graphicsDraft.depthPass = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_geometry, GamerProfile.LEVELS, () -> graphicsDraft.geometry, v -> { graphicsDraft.geometry = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_ambient, GamerProfile.LEVELS, () -> graphicsDraft.ambient, v -> { graphicsDraft.ambient = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_terrain, GamerProfile.LEVELS, () -> graphicsDraft.terrain, v -> { graphicsDraft.terrain = v; graphicsDraft.quality = "custom"; });
         addGraphicsChoice(R.string.graphics_texture, GamerProfile.LEVELS, () -> graphicsDraft.texture, v -> { graphicsDraft.texture = v; graphicsDraft.quality = "custom"; });
-        addGraphicsChoice(R.string.graphics_shadows, GamerProfile.LEVELS, () -> graphicsDraft.shadows, v -> { graphicsDraft.shadows = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_texture_resolution, GamerProfile.LEVELS, () -> graphicsDraft.textureResolution, v -> { graphicsDraft.textureResolution = v; graphicsDraft.quality = "custom"; });
+        addGraphicsChoice(R.string.graphics_shadows, GamerProfile.SHADOW_LEVELS, () -> graphicsDraft.shadows, v -> { graphicsDraft.shadows = v; graphicsDraft.quality = "custom"; });
         addGraphicsChoice(R.string.graphics_postfx, GamerProfile.LEVELS, () -> graphicsDraft.postFx, v -> { graphicsDraft.postFx = v; graphicsDraft.quality = "custom"; });
         addGraphicsChoice(R.string.graphics_water, GamerProfile.LEVELS, () -> graphicsDraft.water, v -> { graphicsDraft.water = v; graphicsDraft.quality = "custom"; });
         addGraphicsChoice(R.string.graphics_vegetation, GamerProfile.LEVELS, () -> graphicsDraft.vegetation, v -> { graphicsDraft.vegetation = v; graphicsDraft.quality = "custom"; });
