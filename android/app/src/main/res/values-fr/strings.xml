@@ -129,8 +129,13 @@
     <string name="analog_aim_assist_note">Le mouvement du doigt devient un signal accéléré du stick droit virtuel (RX/RY). À l’arrêt du doigt, le stick revient au centre ; le jeu décide de l’aide à la visée.</string>
     <string name="analog_invert_camera_y">Inverser l’axe Y de la caméra</string>
     <string name="btn_graphics">PARAMÈTRES GRAPHIQUES</string>
-    <string name="graphics_info">Les modifications sont enregistrées dans GamerProfile.xml et appliquées au prochain lancement du jeu. Touchez une option pour modifier sa valeur.</string>
+    <string name="graphics_info">Seules les résolutions au format 16:9 et 20:9 sont disponibles. Préréglages : Faible, Moyen, Élevé et Ultra. Les modifications sont enregistrées dans GamerProfile.xml et appliquées au prochain lancement du jeu. Touchez une option pour modifier sa valeur.</string>
     <string name="graphics_resolution">Résolution</string>
+    <string name="graphics_value_low">Faible</string>
+    <string name="graphics_value_medium">Moyen</string>
+    <string name="graphics_value_high">Élevé</string>
+    <string name="graphics_value_ultra">Ultra</string>
+    <string name="graphics_value_custom">Personnalisé</string>
     <string name="graphics_quality">Qualité générale</string>
     <string name="graphics_fullscreen">Plein écran</string>
     <string name="graphics_vsync">Synchronisation verticale</string>
