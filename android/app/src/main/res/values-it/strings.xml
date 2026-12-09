@@ -129,8 +129,13 @@
     <string name="analog_aim_assist_note">Il movimento del dito diventa un segnale accelerato dello stick destro virtuale (RX/RY). Quando il dito si ferma, lo stick torna al centro; la mira assistita dipende dal gioco.</string>
     <string name="analog_invert_camera_y">Inverti asse Y della telecamera</string>
     <string name="btn_graphics">IMPOSTAZIONI GRAFICHE</string>
-    <string name="graphics_info">Le modifiche vengono salvate in GamerProfile.xml e applicate al successivo avvio del gioco. Tocca un\'opzione per modificarne il valore.</string>
+    <string name="graphics_info">Sono disponibili solo risoluzioni in formato 16:9 e 20:9. Preimpostazioni: Bassa, Media, Alta e Ultra. Le modifiche vengono salvate in GamerProfile.xml e applicate al successivo avvio del gioco. Tocca un'opzione per modificarne il valore.</string>
     <string name="graphics_resolution">Risoluzione</string>
+    <string name="graphics_value_low">Bassa</string>
+    <string name="graphics_value_medium">Media</string>
+    <string name="graphics_value_high">Alta</string>
+    <string name="graphics_value_ultra">Ultra</string>
+    <string name="graphics_value_custom">Personalizzata</string>
     <string name="graphics_quality">Qualità generale</string>
     <string name="graphics_fullscreen">Schermo intero</string>
     <string name="graphics_vsync">Sincronizzazione verticale</string>
