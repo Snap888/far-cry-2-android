@@ -23,6 +23,7 @@ final class GamerProfile {
     static final String[] RESOLUTIONS = {"1280x720", "1600x900", "1920x1080", "2560x1440",
             "1600x720", "2000x900", "2400x1080", "2560x1152"};
     static final String[] LEVELS = {"low", "medium", "high", "ultra"};
+    static final String[] SHADOW_LEVELS = {"off", "low", "medium", "high", "ultra"};
 
     static final class Settings {
         String resolution = "2400x1080";
@@ -38,6 +39,7 @@ final class GamerProfile {
         boolean forceWidescreen = false;
         int msaa = 0;
         String texture = "medium";
+        String textureResolution = "medium";
         String shadows = "medium";
         String postFx = "medium";
         String water = "medium";
@@ -87,9 +89,10 @@ final class GamerProfile {
                 s.ambient = normalizeLevel(value(q, "AmbientQuality", s.ambient));
                 s.terrain = normalizeLevel(value(q, "TerrainQuality", s.terrain));
                 s.texture = normalizeLevel(value(q, "TextureQuality", s.texture));
+                s.textureResolution = normalizeLevel(value(q, "TextureResolutionQuality", s.textureResolution));
                 s.shadows = normalizeLevel(value(q, "ShadowQuality", s.shadows));
-                s.postFx = value(q, "PostFxQuality", s.postFx).toLowerCase();
-                s.water = value(q, "WaterQuality", s.water).toLowerCase();
+                s.postFx = normalizeLevel(value(q, "PostFxQuality", s.postFx));
+                s.water = normalizeLevel(value(q, "WaterQuality", s.water));
                 s.vegetation = normalizeLevel(value(q, "VegetationQuality", s.vegetation));
                 s.quality = inferPreset(q);
                 s.hdr = integer(q, "Hdr", 0) != 0;
@@ -144,7 +147,7 @@ final class GamerProfile {
         attr(q, "AmbientQuality", engineLevel(s.ambient));
         attr(q, "TerrainQuality", engineLevel(s.terrain));
         attr(q, "TextureQuality", engineLevel(s.texture));
-        attr(q, "TextureResolutionQuality", engineLevel(s.texture));
+        attr(q, "TextureResolutionQuality", engineLevel(s.textureResolution));
         attr(q, "ShadowQuality", engineLevel(s.shadows));
         attr(q, "PostFxQuality", engineLevel(s.postFx));
         attr(q, "WaterQuality", engineLevel(s.water));
@@ -271,8 +274,8 @@ final class GamerProfile {
         append(d, root, "SoundProfile", "MusicEnabled", "1", "MasterVolume", "100");
 
         Element render = append(d, root, "RenderProfile",
-                "MultiSampleMode", "0", "AlphaToCoverage", "0", "ResolutionX", "2266", "ResolutionY", "1080",
-                "Quality", "medium", "Fullscreen", "1", "Maximized", "0", "ForceWidescreen", "0",
+                "MultiSampleMode", "0", "AlphaToCoverage", "0", "ResolutionX", "2400", "ResolutionY", "1080",
+                "Quality", "custom", "Fullscreen", "1", "Maximized", "0", "ForceWidescreen", "0",
                 "WidescreenFOV", "0", "AspectRatio", "0", "VSync", "0", "RefreshRate", "60",
                 "DisableMip0Loading", "0", "MaxDriverBufferedFrames", "0", "Platform", "d3d9",
                 "ShowFPS", "0", "ClustersZPassMaxLOD", "1", "Brightness", "1", "Contrast", "1",
@@ -325,7 +328,8 @@ final class GamerProfile {
         s.ambient = level;
         s.terrain = level;
         s.texture = level;
-        s.shadows = level;
+        s.textureResolution = level;
+        s.shadows = "low".equals(level) ? "off" : level;
         s.postFx = level;
         s.water = level;
         s.vegetation = level;
@@ -363,7 +367,8 @@ final class GamerProfile {
         for (String key : keys) {
             String raw = q.getAttribute(key);
             if (raw == null || raw.isEmpty()) continue;
-            String normalized = normalizePreset(raw);
+            String normalized = "ShadowQuality".equals(key) && "off".equalsIgnoreCase(raw)
+                    ? "low" : normalizePreset(raw);
             if ("custom".equals(normalized)) return "custom";
             if (candidate == null) candidate = normalized;
             else if (!candidate.equals(normalized)) return "custom";
