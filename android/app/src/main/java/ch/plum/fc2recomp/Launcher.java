@@ -461,6 +461,7 @@ final class Launcher {
         if ("ultra".equalsIgnoreCase(value) || "ultrahigh".equalsIgnoreCase(value)
                 || "veryhigh".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_ultra);
         if ("custom".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_custom);
+        if ("off".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_off);
         return value.toUpperCase(java.util.Locale.ROOT);
     }
 
