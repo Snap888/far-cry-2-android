@@ -234,8 +234,6 @@ final class GamerProfile {
         try {
             factory.setFeature(feature, enabled);
         } catch (javax.xml.parsers.ParserConfigurationException
-                 | org.xml.sax.SAXNotRecognizedException
-                 | org.xml.sax.SAXNotSupportedException
                  | AbstractMethodError | UnsupportedOperationException ignored) {
             android.util.Log.w("FC2Recomp", "XML parser does not support feature "
                     + feature + "; using entity resolver protections");
