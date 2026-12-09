@@ -129,8 +129,13 @@
     <string name="analog_aim_assist_note">Fingerbewegungen werden in ein beschleunigtes Signal des virtuellen rechten Sticks (RX/RY) umgewandelt. Bei stillstehendem Finger kehrt der Stick zur Mitte zurück; die Zielhilfe steuert das Spiel.</string>
     <string name="analog_invert_camera_y">Kamera-Y-Achse umkehren</string>
     <string name="btn_graphics">GRAFIK-EINSTELLUNGEN</string>
-    <string name="graphics_info">Änderungen werden in GamerProfile.xml gespeichert und beim nächsten Spielstart übernommen. Tippe auf eine Zeile, um den Wert zu ändern.</string>
+    <string name="graphics_info">Es sind nur Auflösungen im Format 16:9 und 20:9 verfügbar. Qualitätsprofile: Niedrig, Mittel, Hoch und Ultra. Änderungen werden in GamerProfile.xml gespeichert und beim nächsten Spielstart übernommen. Tippe auf eine Zeile, um den Wert zu ändern.</string>
     <string name="graphics_resolution">Auflösung</string>
+    <string name="graphics_value_low">Niedrig</string>
+    <string name="graphics_value_medium">Mittel</string>
+    <string name="graphics_value_high">Hoch</string>
+    <string name="graphics_value_ultra">Ultra</string>
+    <string name="graphics_value_custom">Benutzerdefiniert</string>
     <string name="graphics_quality">Allgemeine Qualität</string>
     <string name="graphics_fullscreen">Vollbildmodus</string>
     <string name="graphics_vsync">Vertikale Synchronisation</string>
