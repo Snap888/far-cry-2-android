@@ -144,6 +144,14 @@
     <string name="graphics_vsync">Vertical sync</string>
     <string name="graphics_widescreen">Force widescreen</string>
     <string name="graphics_msaa">MSAA samples</string>
+    <string name="graphics_environment">Environment quality</string>
+    <string name="graphics_antiportal">Anti-portal quality</string>
+    <string name="graphics_depthpass">Depth-pass quality</string>
+    <string name="graphics_geometry">Geometry quality</string>
+    <string name="graphics_ambient">Ambient quality</string>
+    <string name="graphics_terrain">Terrain quality</string>
+    <string name="graphics_texture_resolution">Texture resolution quality</string>
+    <string name="graphics_value_off">Off</string>
     <string name="graphics_texture">Texture quality</string>
     <string name="graphics_shadows">Shadow quality</string>
     <string name="graphics_postfx">Post-processing quality</string>
