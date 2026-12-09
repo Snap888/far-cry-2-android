@@ -132,8 +132,13 @@
     <string name="analog_invert_camera_y">Invert camera Y</string>
 
     <string name="btn_graphics">GRAPHICS SETTINGS</string>
-    <string name="graphics_info">Changes are saved to GamerProfile.xml and take effect the next time the game starts. Tap a row to cycle its value.</string>
+    <string name="graphics_info">Only 16:9 and 20:9 resolutions are available. Quality presets: Low, Medium, High and Ultra. Changes are saved to GamerProfile.xml and take effect the next time the game starts. Tap a row to cycle its value.</string>
     <string name="graphics_resolution">Resolution</string>
+    <string name="graphics_value_low">Low</string>
+    <string name="graphics_value_medium">Medium</string>
+    <string name="graphics_value_high">High</string>
+    <string name="graphics_value_ultra">Ultra</string>
+    <string name="graphics_value_custom">Custom</string>
     <string name="graphics_quality">Overall quality</string>
     <string name="graphics_fullscreen">Fullscreen</string>
     <string name="graphics_vsync">Vertical sync</string>
