@@ -347,7 +347,7 @@ final class Launcher {
         panel.addView(info);
 
         addGraphicsDropdown(R.string.graphics_resolution, GamerProfile.RESOLUTIONS, () -> graphicsDraft.resolution, v -> graphicsDraft.resolution = v);
-        addGraphicsChoice(R.string.graphics_quality, GamerProfile.QUALITY, () -> graphicsDraft.quality, v -> graphicsDraft.quality = v);
+        addGraphicsChoice(R.string.graphics_quality, GamerProfile.QUALITY, () -> graphicsDraft.quality, v -> GamerProfile.applyPreset(graphicsDraft, v));
         addGraphicsToggle(R.string.graphics_fullscreen, () -> graphicsDraft.fullscreen, v -> graphicsDraft.fullscreen = v);
         addGraphicsToggle(R.string.graphics_vsync, () -> graphicsDraft.vsync, v -> graphicsDraft.vsync = v);
         addGraphicsToggle(R.string.graphics_widescreen, () -> graphicsDraft.forceWidescreen, v -> graphicsDraft.forceWidescreen = v);
@@ -434,7 +434,7 @@ final class Launcher {
             String cur = get.get();
             int idx = 0;
             for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { idx = i; break; }
-            item.setText(S.f(R.string.setting_line, S.t(label), values[idx].toUpperCase(java.util.Locale.ROOT)));
+            item.setText(S.f(R.string.setting_line, S.t(label), graphicsValueLabel(values[idx])));
         };
         refresh.run();
         item.setOnClickListener(v -> {
@@ -445,6 +445,16 @@ final class Launcher {
             persistGraphicsDraftAfterEdit();
         });
         panel.addView(item);
+    }
+
+    private String graphicsValueLabel(String value) {
+        if ("low".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_low);
+        if ("medium".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_medium);
+        if ("high".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_high);
+        if ("ultra".equalsIgnoreCase(value) || "ultrahigh".equalsIgnoreCase(value)
+                || "veryhigh".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_ultra);
+        if ("custom".equalsIgnoreCase(value)) return S.t(R.string.graphics_value_custom);
+        return value.toUpperCase(java.util.Locale.ROOT);
     }
 
     private void addGraphicsToggle(int label, BoolValue get, BoolSetter set) {
