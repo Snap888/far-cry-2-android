@@ -96,7 +96,7 @@ final class GamerProfile {
                 s.vegetation = normalizeLevel(value(q, "VegetationQuality", s.vegetation));
                 s.quality = inferPreset(q);
                 s.hdr = integer(q, "Hdr", 0) != 0;
-                s.bloom = integer(q, "Bloom", 1) != 0;
+                s.bloom = integer(q, "Bloom", 0) != 0;
             }
         } catch (Exception error) {
             android.util.Log.e("FC2Recomp", "GAMERPROFILE_PARSE_FAILED file="
@@ -137,7 +137,8 @@ final class GamerProfile {
         Element q = qualityNode(custom, "custom");
         if (q == null) { q = firstQualityNode(custom); }
         if (q == null) { q = d.createElement("quality"); attr(q, "id", "custom"); custom.appendChild(q); }
-        if (!q.hasAttribute("id")) attr(q, "id", "custom");
+        // This node is selected by RenderProfile Quality="custom".
+        attr(q, "id", "custom");
         attr(q, "ResolutionX", wh[0]);
         attr(q, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
         attr(q, "EnvironmentQuality", engineLevel(s.environment));
