@@ -194,7 +194,25 @@ final class Launcher {
         return false;
     }
 
-    private void leave() { }
+    /**
+     * Do not silently discard edits when the user presses Back or opens another page.
+     * The explicit Save button remains available, but leaving the graphics page also commits
+     * the current draft. A failed write is surfaced in the launcher status instead of being
+     * mistaken for a successful save.
+     */
+    private void leave() {
+        if (!"graphics".equals(page) || graphicsDraft == null) return;
+        try {
+            act.saveGraphicsSettings(graphicsDraft);
+            graphicsDraft = null;
+            setStatusNotice(S.t(R.string.graphics_saved));
+            android.util.Log.i("FC2Recomp", "GAMERPROFILE_AUTOSAVE_OK");
+        } catch (Exception e) {
+            android.util.Log.e("FC2Recomp", "GAMERPROFILE_AUTOSAVE_FAILED", e);
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            setStatusNotice(S.f(R.string.graphics_save_failed, reason));
+        }
+    }
 
     // ------------------------------------------------------------------ pages
     void showMain() {
@@ -351,6 +369,7 @@ final class Launcher {
         panel.addView(button(S.t(R.string.graphics_save), true, v -> {
             try {
                 act.saveGraphicsSettings(graphicsDraft);
+                graphicsDraft = null; // prevent leave() from performing a redundant second write
                 setStatusNotice(S.t(R.string.graphics_saved));
                 showMain();
             } catch (Exception e) {
