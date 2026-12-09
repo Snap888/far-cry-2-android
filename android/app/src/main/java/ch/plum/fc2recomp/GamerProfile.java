@@ -37,6 +37,16 @@ final class GamerProfile {
         boolean fullscreen = true;
         boolean vsync = false;
         boolean forceWidescreen = false;
+        boolean widescreenFov = true;
+        boolean depthOfField = true;
+        boolean cloudShadows = true;
+        boolean motionBlur = false;
+        boolean tripleBuffering = false;
+        boolean alphaToCoverage = false;
+        int ssaoLevel = 0;
+        int godRaysLevel = 0;
+        int furLevel = 0;
+        int treeTessellationLevel = 0;
         int msaa = 0;
         String texture = "medium";
         String textureResolution = "medium";
@@ -69,6 +79,16 @@ final class GamerProfile {
             s.fullscreen = integer(render, "Fullscreen", 1) != 0;
             s.vsync = integer(render, "VSync", 0) != 0;
             s.forceWidescreen = integer(render, "ForceWidescreen", 0) != 0;
+            s.widescreenFov = integer(render, "UseWidescreenFOV", 1) != 0;
+            s.depthOfField = integer(render, "GameDepthOfField", 1) != 0;
+            s.cloudShadows = integer(render, "CloudShadows", 1) != 0;
+            s.motionBlur = integer(render, "UseMotionBlur", 0) != 0;
+            s.tripleBuffering = integer(render, "UseTrippleBuffering", 0) != 0;
+            s.alphaToCoverage = integer(render, "AlphaToCoverage", 0) != 0;
+            s.ssaoLevel = clamp(integer(render, "SSAOLevel", 0), 0, 3);
+            s.godRaysLevel = clamp(integer(render, "GodRaysLevel", 0), 0, 2);
+            s.furLevel = clamp(integer(render, "FurLevel", 0), 0, 2);
+            s.treeTessellationLevel = clamp(integer(render, "TreeTessellationLevel", 0), 0, 2);
             s.msaa = Math.max(0, Math.min(8, integer(render, "MultiSampleMode", 0)));
             s.brightness = value(render, "Brightness", s.brightness);
             s.contrast = value(render, "Contrast", s.contrast);
@@ -123,6 +143,19 @@ final class GamerProfile {
         attr(render, "Maximized", "0");
         attr(render, "VSync", s.vsync ? "1" : "0");
         attr(render, "ForceWidescreen", s.forceWidescreen ? "1" : "0");
+        attr(render, "UseWidescreenFOV", s.widescreenFov ? "1" : "0");
+        attr(render, "GameDepthOfField", s.depthOfField ? "1" : "0");
+        attr(render, "CloudShadows", s.cloudShadows ? "1" : "0");
+        attr(render, "UseMotionBlur", s.motionBlur ? "1" : "0");
+        attr(render, "UseTrippleBuffering", s.tripleBuffering ? "1" : "0");
+        attr(render, "AlphaToCoverage", s.alphaToCoverage ? "1" : "0");
+        attr(render, "SSAOLevel", Integer.toString(clamp(s.ssaoLevel, 0, 3)));
+        attr(render, "GodRaysLevel", Integer.toString(clamp(s.godRaysLevel, 0, 2)));
+        attr(render, "FurLevel", Integer.toString(clamp(s.furLevel, 0, 2)));
+        attr(render, "TreeTessellationLevel", Integer.toString(clamp(s.treeTessellationLevel, 0, 2)));
+        attr(render, "VSyncMode", s.vsync ? "1" : "0");
+        attr(render, "DisableLoadingMip0", s.disableMip0Loading ? "1" : "0");
+        attr(render, "GPUMaxBufferedFrames", Integer.toString(s.maxDriverBufferedFrames));
         attr(render, "MultiSampleMode", Integer.toString(s.msaa));
         attr(render, "Platform", "d3d9");
         attr(render, "Brightness", s.brightness);
@@ -375,6 +408,10 @@ final class GamerProfile {
             else if (!candidate.equals(normalized)) return "custom";
         }
         return candidate == null ? "custom" : candidate;
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static boolean isSupportedResolution(String resolution) {
