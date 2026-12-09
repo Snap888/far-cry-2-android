@@ -45,7 +45,7 @@ final class GamerProfile {
         String water = "medium";
         String vegetation = "medium";
         boolean hdr = false;
-        boolean bloom = true;
+        boolean bloom = false;
         String brightness = "1.0";
         String contrast = "1.0";
         boolean showFps = false;
@@ -287,7 +287,7 @@ final class GamerProfile {
                 "TextureQuality", "medium", "TextureResolutionQuality", "medium", "WaterQuality", "medium",
                 "DepthPassQuality", "medium", "VegetationQuality", "medium", "TerrainQuality", "medium",
                 "GeometryQuality", "medium", "AmbientQuality", "medium", "ShadowQuality", "medium",
-                "Hdr", "0", "HdrFP32", "0", "Bloom", "1", "id", "custom");
+                "Hdr", "0", "HdrFP32", "0", "Bloom", "0", "id", "custom");
         append(d, custom, "quality", "ResolutionX", "800", "ResolutionY", "600",
                 "EnvironmentQuality", "high", "AntiPortalQuality", "high", "PostFxQuality", "high",
                 "TextureQuality", "high", "TextureResolutionQuality", "high", "WaterQuality", "high",
