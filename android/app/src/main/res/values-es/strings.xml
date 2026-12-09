@@ -129,8 +129,13 @@
     <string name="analog_aim_assist_note">El movimiento del dedo se convierte en una señal acelerada del stick derecho virtual (RX/RY). Al detener el dedo, el stick vuelve al centro; el juego controla la asistencia de apuntado.</string>
     <string name="analog_invert_camera_y">Invertir eje Y de la cámara</string>
     <string name="btn_graphics">AJUSTES GRÁFICOS</string>
-    <string name="graphics_info">Los cambios se guardan en GamerProfile.xml y se aplican al iniciar el juego de nuevo. Toca una opción para cambiar su valor.</string>
+    <string name="graphics_info">Solo están disponibles las resoluciones con formato 16:9 y 20:9. Ajustes preestablecidos: Baja, Media, Alta y Ultra. Los cambios se guardan en GamerProfile.xml y se aplican al iniciar el juego de nuevo. Toca una opción para cambiar su valor.</string>
     <string name="graphics_resolution">Resolución</string>
+    <string name="graphics_value_low">Baja</string>
+    <string name="graphics_value_medium">Media</string>
+    <string name="graphics_value_high">Alta</string>
+    <string name="graphics_value_ultra">Ultra</string>
+    <string name="graphics_value_custom">Personalizada</string>
     <string name="graphics_quality">Calidad general</string>
     <string name="graphics_fullscreen">Pantalla completa</string>
     <string name="graphics_vsync">Sincronización vertical</string>
