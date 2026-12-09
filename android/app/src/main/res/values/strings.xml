@@ -143,6 +143,16 @@
     <string name="graphics_fullscreen">Fullscreen</string>
     <string name="graphics_vsync">Vertical sync</string>
     <string name="graphics_widescreen">Force widescreen</string>
+    <string name="graphics_widescreen_fov">Use widescreen field of view</string>
+    <string name="graphics_depth_of_field">Depth of field</string>
+    <string name="graphics_cloud_shadows">Cloud shadows</string>
+    <string name="graphics_motion_blur">Motion blur</string>
+    <string name="graphics_triple_buffering">Triple buffering</string>
+    <string name="graphics_alpha_to_coverage">Alpha-to-coverage</string>
+    <string name="graphics_ssao">Screen-space ambient occlusion (SSAO)</string>
+    <string name="graphics_god_rays">God rays</string>
+    <string name="graphics_fur">Fur quality</string>
+    <string name="graphics_tree_tessellation">Tree tessellation</string>
     <string name="graphics_msaa">MSAA samples</string>
     <string name="graphics_environment">Environment quality</string>
     <string name="graphics_antiportal">Anti-portal quality</string>
