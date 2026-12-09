@@ -93,7 +93,7 @@ JNIEXPORT void JNICALL Java_ch_plum_fc2recomp_MainActivity_nativeStart(JNIEnv *e
     if (!getenv("DXVK_CONFIG_FILE")) {
         char cp[1100]; snprintf(cp, sizeof cp, "%s/dxvk-fc2.conf", g_paths[2]);
         FILE *cf = fopen(cp, "w");
-        if (cf) { fputs("d3d9.samplerAnisotropy = 4\nd3d9.invariantPosition = True\nd3d9.maxFrameLatency = 2\n", cf); fclose(cf); setenv("DXVK_CONFIG_FILE", cp, 1); }
+        if (cf) { fputs("d3d9.samplerAnisotropy = 4\nd3d9.invariantPosition = True\nd3d9.maxFrameLatency = 2\nd3d9.floatEmulation = True\n", cf); fclose(cf); setenv("DXVK_CONFIG_FILE", cp, 1); }
     }
     /* DXVK, OpenAL Soft and the C++ runtime report on stderr, which goes nowhere
      * on Android: keep it next to the runtime log. */

@@ -71,6 +71,21 @@ rm -rf android/app/build/outputs/apk android/app/build/intermediates/apk android
 VER=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
 APK="out/FarCry2-Android-$VER-lazy.apk"
 cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+KS="$ROOT/work/android-user/debug.keystore"
+[ -f "$KS" ] || KS="$ROOT/work/android-user/.android/debug.keystore"
+if [ -f "$KS" ]; then
+  "$SDK/build-tools/35.0.0/apksigner" sign \
+    --ks "$KS" \
+    --ks-pass pass:android \
+    --ks-key-alias androiddebugkey \
+    --key-pass pass:android \
+    --v1-signing-enabled false \
+    --v2-signing-enabled true \
+    --v3-signing-enabled true \
+    --v4-signing-enabled false \
+    "$APK"
+fi
+"$SDK/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK"
 (cd out && sha256sum "$(basename "$APK")" > SHA256SUMS.txt)
 ls -lh "$APK" out/SHA256SUMS.txt
 cat out/SHA256SUMS.txt
