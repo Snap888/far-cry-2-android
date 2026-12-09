@@ -140,6 +140,16 @@
     <string name="graphics_fullscreen">Schermo intero</string>
     <string name="graphics_vsync">Sincronizzazione verticale</string>
     <string name="graphics_widescreen">Forza formato panoramico</string>
+    <string name="graphics_widescreen_fov">Usa campo visivo panoramico</string>
+    <string name="graphics_depth_of_field">Profondità di campo</string>
+    <string name="graphics_cloud_shadows">Ombre delle nuvole</string>
+    <string name="graphics_motion_blur">Sfocatura movimento</string>
+    <string name="graphics_triple_buffering">Triplo buffering</string>
+    <string name="graphics_alpha_to_coverage">Alpha-to-coverage</string>
+    <string name="graphics_ssao">Occlusione ambientale screen-space (SSAO)</string>
+    <string name="graphics_god_rays">Raggi divini</string>
+    <string name="graphics_fur">Qualità del pelo</string>
+    <string name="graphics_tree_tessellation">Tassellazione degli alberi</string>
     <string name="graphics_msaa">Antialiasing MSAA</string>
     <string name="graphics_environment">Qualità dell’ambiente</string>
     <string name="graphics_antiportal">Qualità anti-portale</string>
