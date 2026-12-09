@@ -351,6 +351,16 @@ final class Launcher {
         addGraphicsToggle(R.string.graphics_fullscreen, () -> graphicsDraft.fullscreen, v -> graphicsDraft.fullscreen = v);
         addGraphicsToggle(R.string.graphics_vsync, () -> graphicsDraft.vsync, v -> graphicsDraft.vsync = v);
         addGraphicsToggle(R.string.graphics_widescreen, () -> graphicsDraft.forceWidescreen, v -> graphicsDraft.forceWidescreen = v);
+        addGraphicsToggle(R.string.graphics_widescreen_fov, () -> graphicsDraft.widescreenFov, v -> graphicsDraft.widescreenFov = v);
+        addGraphicsToggle(R.string.graphics_depth_of_field, () -> graphicsDraft.depthOfField, v -> graphicsDraft.depthOfField = v);
+        addGraphicsToggle(R.string.graphics_cloud_shadows, () -> graphicsDraft.cloudShadows, v -> graphicsDraft.cloudShadows = v);
+        addGraphicsToggle(R.string.graphics_motion_blur, () -> graphicsDraft.motionBlur, v -> graphicsDraft.motionBlur = v);
+        addGraphicsToggle(R.string.graphics_triple_buffering, () -> graphicsDraft.tripleBuffering, v -> graphicsDraft.tripleBuffering = v);
+        addGraphicsToggle(R.string.graphics_alpha_to_coverage, () -> graphicsDraft.alphaToCoverage, v -> graphicsDraft.alphaToCoverage = v);
+        addGraphicsChoice(R.string.graphics_ssao, new String[]{"0", "1", "2", "3"}, () -> Integer.toString(graphicsDraft.ssaoLevel), v -> graphicsDraft.ssaoLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_god_rays, new String[]{"0", "1", "2"}, () -> Integer.toString(graphicsDraft.godRaysLevel), v -> graphicsDraft.godRaysLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_fur, new String[]{"0", "1", "2"}, () -> Integer.toString(graphicsDraft.furLevel), v -> graphicsDraft.furLevel = Integer.parseInt(v));
+        addGraphicsChoice(R.string.graphics_tree_tessellation, new String[]{"0", "1", "2"}, () -> Integer.toString(graphicsDraft.treeTessellationLevel), v -> graphicsDraft.treeTessellationLevel = Integer.parseInt(v));
         addGraphicsChoice(R.string.graphics_msaa, new String[]{"0", "2", "4", "8"}, () -> Integer.toString(graphicsDraft.msaa), v -> graphicsDraft.msaa = Integer.parseInt(v));
         addGraphicsChoice(R.string.graphics_environment, GamerProfile.LEVELS, () -> graphicsDraft.environment, v -> { graphicsDraft.environment = v; graphicsDraft.quality = "custom"; });
         addGraphicsChoice(R.string.graphics_antiportal, GamerProfile.LEVELS, () -> graphicsDraft.antiPortal, v -> { graphicsDraft.antiPortal = v; graphicsDraft.quality = "custom"; });
