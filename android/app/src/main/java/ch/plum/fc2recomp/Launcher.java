@@ -448,8 +448,9 @@ final class Launcher {
             String cur = get.get(); int idx = 0;
             for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { idx = i; break; }
             set.set(values[(idx + 1) % values.length]);
-            refresh.run();
-            persistGraphicsDraftAfterEdit();
+            // Rebuild the graphics page so a preset change refreshes every dependent row.
+            // leave() commits the updated draft before the page reloads it from GamerProfile.xml.
+            showGraphicsSettings();
         });
         panel.addView(item);
     }
