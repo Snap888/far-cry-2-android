@@ -385,6 +385,19 @@ final class Launcher {
     private interface BoolValue { boolean get(); }
     private interface BoolSetter { void set(boolean value); }
 
+    /** Commit every graphics edit immediately so Back/process death cannot lose the draft. */
+    private void persistGraphicsDraftAfterEdit() {
+        if (graphicsDraft == null) return;
+        try {
+            act.saveGraphicsSettings(graphicsDraft);
+            android.util.Log.i("FC2Recomp", "GAMERPROFILE_AUTOSAVE_EDIT_OK");
+        } catch (Exception e) {
+            android.util.Log.e("FC2Recomp", "GAMERPROFILE_AUTOSAVE_EDIT_FAILED", e);
+            String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            setStatusNotice(S.f(R.string.graphics_save_failed, reason));
+        }
+    }
+
     private void addGraphicsDropdown(int label, String[] values, StringValue get, StringSetter set) {
         TextView caption = text(S.t(label), 14, DIM, true);
         caption.setPadding(dp(4), dp(10), dp(4), dp(4));
@@ -403,7 +416,10 @@ final class Launcher {
         spinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
                 String chosen = options.get(position);
-                if (!chosen.equals(get.get())) set.set(chosen);
+                if (!chosen.equals(get.get())) {
+                    set.set(chosen);
+                    persistGraphicsDraftAfterEdit();
+                }
             }
             @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
         });
@@ -424,7 +440,9 @@ final class Launcher {
         item.setOnClickListener(v -> {
             String cur = get.get(); int idx = 0;
             for (int i = 0; i < values.length; i++) if (values[i].equalsIgnoreCase(cur)) { idx = i; break; }
-            set.set(values[(idx + 1) % values.length]); refresh.run();
+            set.set(values[(idx + 1) % values.length]);
+            refresh.run();
+            persistGraphicsDraftAfterEdit();
         });
         panel.addView(item);
     }
@@ -433,7 +451,11 @@ final class Launcher {
         TextView item = (TextView) button("", false, null);
         Runnable refresh = () -> item.setText(S.f(R.string.setting_line, S.t(label), S.t(get.get() ? R.string.value_on : R.string.value_off)));
         refresh.run();
-        item.setOnClickListener(v -> { set.set(!get.get()); refresh.run(); });
+        item.setOnClickListener(v -> {
+            set.set(!get.get());
+            refresh.run();
+            persistGraphicsDraftAfterEdit();
+        });
         panel.addView(item);
     }
 
