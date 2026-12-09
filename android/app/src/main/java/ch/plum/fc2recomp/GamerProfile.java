@@ -20,7 +20,8 @@ final class GamerProfile {
     // UI names are deliberately simpler than the engine tokens: "ultra" maps to "ultrahigh".
     static final String[] QUALITY = {"low", "medium", "high", "ultra", "custom"};
     // Every entry is exactly 16:9 or 20:9.
-    static final String[] RESOLUTIONS = {"1280x720", "1600x900", "1920x1080", "2560x1440",
+    static final String[] RESOLUTIONS = {"1280x720", "1152x648", "1024x576", "960x540",
+            "854x480", "800x450", "640x360", "1600x900", "1920x1080", "2560x1440",
             "1600x720", "2000x900", "2400x1080", "2560x1152"};
     static final String[] LEVELS = {"low", "medium", "high", "ultra"};
     static final String[] SHADOW_LEVELS = {"off", "low", "medium", "high", "ultra"};
