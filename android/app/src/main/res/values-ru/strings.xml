@@ -142,6 +142,16 @@
     <string name="graphics_fullscreen">Полноэкранный режим</string>
     <string name="graphics_vsync">Вертикальная синхронизация</string>
     <string name="graphics_widescreen">Принудительный широкоформатный режим</string>
+    <string name="graphics_widescreen_fov">Широкоформатное поле зрения</string>
+    <string name="graphics_depth_of_field">Глубина резкости</string>
+    <string name="graphics_cloud_shadows">Облачные тени</string>
+    <string name="graphics_motion_blur">Размытие в движении</string>
+    <string name="graphics_triple_buffering">Тройная буферизация</string>
+    <string name="graphics_alpha_to_coverage">Alpha-to-coverage</string>
+    <string name="graphics_ssao">Экранное затенение (SSAO)</string>
+    <string name="graphics_god_rays">Солнечные лучи</string>
+    <string name="graphics_fur">Качество меха</string>
+    <string name="graphics_tree_tessellation">Тесселяция деревьев</string>
     <string name="graphics_msaa">Сглаживание MSAA</string>
     <string name="graphics_environment">Качество окружения</string>
     <string name="graphics_antiportal">Качество отсечения объектов</string>
