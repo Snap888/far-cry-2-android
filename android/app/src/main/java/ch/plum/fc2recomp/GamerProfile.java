@@ -17,13 +17,22 @@ import javax.xml.transform.stream.StreamResult;
 
 /** Reads and updates Far Cry 2's GamerProfile.xml without discarding unknown profile data. */
 final class GamerProfile {
-    static final String[] QUALITY = {"low", "medium", "high", "custom"};
-    static final String[] RESOLUTIONS = {"640x480", "800x600", "960x540", "1024x768", "1152x648", "1280x720", "1280x800", "1280x960", "1366x768", "1440x900", "1600x900", "1600x1200", "1920x1080", "2240x1080", "2266x1080", "2400x1080", "2560x1440"};
-    static final String[] LEVELS = {"low", "medium", "high"};
+    // UI names are deliberately simpler than the engine tokens: "ultra" maps to "ultrahigh".
+    static final String[] QUALITY = {"low", "medium", "high", "ultra", "custom"};
+    // Every entry is exactly 16:9 or 20:9.
+    static final String[] RESOLUTIONS = {"1280x720", "1600x900", "1920x1080", "2560x1440",
+            "1600x720", "2000x900", "2400x1080", "2560x1152"};
+    static final String[] LEVELS = {"low", "medium", "high", "ultra"};
 
     static final class Settings {
-        String resolution = "2266x1080";
+        String resolution = "2400x1080";
         String quality = "medium";
+        String environment = "medium";
+        String antiPortal = "medium";
+        String depthPass = "medium";
+        String geometry = "medium";
+        String ambient = "medium";
+        String terrain = "medium";
         boolean fullscreen = true;
         boolean vsync = false;
         boolean forceWidescreen = false;
@@ -52,9 +61,9 @@ final class GamerProfile {
             Document d = parse(file);
             Element render = child(d.getDocumentElement(), "RenderProfile");
             if (render == null) return s;
-            int w = integer(render, "ResolutionX", 2266), h = integer(render, "ResolutionY", 1080);
-            s.resolution = w + "x" + h;
-            s.quality = value(render, "Quality", s.quality).toLowerCase();
+            int w = integer(render, "ResolutionX", 2400), h = integer(render, "ResolutionY", 1080);
+            s.resolution = normalizeResolution(w, h);
+            s.quality = normalizePreset(value(render, "Quality", s.quality));
             s.fullscreen = integer(render, "Fullscreen", 1) != 0;
             s.vsync = integer(render, "VSync", 0) != 0;
             s.forceWidescreen = integer(render, "ForceWidescreen", 0) != 0;
@@ -71,11 +80,18 @@ final class GamerProfile {
             // edits the first available quality entry if no id="custom" exists.
             if (q == null && custom != null) q = firstQualityNode(custom);
             if (q != null) {
-                s.texture = value(q, "TextureQuality", s.texture).toLowerCase();
-                s.shadows = value(q, "ShadowQuality", s.shadows).toLowerCase();
+                s.environment = normalizeLevel(value(q, "EnvironmentQuality", s.environment));
+                s.antiPortal = normalizeLevel(value(q, "AntiPortalQuality", s.antiPortal));
+                s.depthPass = normalizeLevel(value(q, "DepthPassQuality", s.depthPass));
+                s.geometry = normalizeLevel(value(q, "GeometryQuality", s.geometry));
+                s.ambient = normalizeLevel(value(q, "AmbientQuality", s.ambient));
+                s.terrain = normalizeLevel(value(q, "TerrainQuality", s.terrain));
+                s.texture = normalizeLevel(value(q, "TextureQuality", s.texture));
+                s.shadows = normalizeLevel(value(q, "ShadowQuality", s.shadows));
                 s.postFx = value(q, "PostFxQuality", s.postFx).toLowerCase();
                 s.water = value(q, "WaterQuality", s.water).toLowerCase();
-                s.vegetation = value(q, "VegetationQuality", s.vegetation).toLowerCase();
+                s.vegetation = normalizeLevel(value(q, "VegetationQuality", s.vegetation));
+                s.quality = inferPreset(q);
                 s.hdr = integer(q, "Hdr", 0) != 0;
                 s.bloom = integer(q, "Bloom", 1) != 0;
             }
@@ -92,10 +108,14 @@ final class GamerProfile {
         Element root = d.getDocumentElement();
         Element render = child(root, "RenderProfile");
         if (render == null) { render = d.createElement("RenderProfile"); root.appendChild(render); }
+        if (!isSupportedResolution(s.resolution)) {
+            throw new java.io.IOException("Unsupported resolution (only 16:9 and 20:9 are allowed): " + s.resolution);
+        }
         String[] wh = s.resolution.split("x", 2);
         attr(render, "ResolutionX", wh[0]);
         attr(render, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
-        attr(render, "Quality", s.quality);
+        // All launcher-edited values are stored in the explicit custom profile node.
+        attr(render, "Quality", "custom");
         attr(render, "Fullscreen", s.fullscreen ? "1" : "0");
         attr(render, "Maximized", "0");
         attr(render, "VSync", s.vsync ? "1" : "0");
@@ -117,14 +137,18 @@ final class GamerProfile {
         if (!q.hasAttribute("id")) attr(q, "id", "custom");
         attr(q, "ResolutionX", wh[0]);
         attr(q, "ResolutionY", wh.length > 1 ? wh[1] : "1080");
-        for (String key : new String[]{"EnvironmentQuality", "AntiPortalQuality", "DepthPassQuality",
-                "GeometryQuality", "AmbientQuality", "TerrainQuality"}) attr(q, key, s.quality);
-        attr(q, "TextureQuality", s.texture);
-        attr(q, "TextureResolutionQuality", s.texture);
-        attr(q, "ShadowQuality", s.shadows);
-        attr(q, "PostFxQuality", s.postFx);
-        attr(q, "WaterQuality", s.water);
-        attr(q, "VegetationQuality", s.vegetation);
+        attr(q, "EnvironmentQuality", engineLevel(s.environment));
+        attr(q, "AntiPortalQuality", engineLevel(s.antiPortal));
+        attr(q, "DepthPassQuality", engineLevel(s.depthPass));
+        attr(q, "GeometryQuality", engineLevel(s.geometry));
+        attr(q, "AmbientQuality", engineLevel(s.ambient));
+        attr(q, "TerrainQuality", engineLevel(s.terrain));
+        attr(q, "TextureQuality", engineLevel(s.texture));
+        attr(q, "TextureResolutionQuality", engineLevel(s.texture));
+        attr(q, "ShadowQuality", engineLevel(s.shadows));
+        attr(q, "PostFxQuality", engineLevel(s.postFx));
+        attr(q, "WaterQuality", engineLevel(s.water));
+        attr(q, "VegetationQuality", engineLevel(s.vegetation));
         attr(q, "Hdr", s.hdr ? "1" : "0");
         attr(q, "HdrFP32", s.hdr ? "1" : "0");
         attr(q, "Bloom", s.bloom ? "1" : "0");
@@ -255,7 +279,7 @@ final class GamerProfile {
                 "GammaRamp", "1", "GammaRampR", "1", "GammaRampG", "1", "GammaRampB", "1",
                 "AllowAsynchShaderLoading", "1");
         Element custom = append(d, render, "CustomQuality");
-        append(d, custom, "quality", "ResolutionX", "2266", "ResolutionY", "1080",
+        append(d, custom, "quality", "ResolutionX", "2400", "ResolutionY", "1080",
                 "EnvironmentQuality", "medium", "AntiPortalQuality", "medium", "PostFxQuality", "medium",
                 "TextureQuality", "medium", "TextureResolutionQuality", "medium", "WaterQuality", "medium",
                 "DepthPassQuality", "medium", "VegetationQuality", "medium", "TerrainQuality", "medium",
@@ -287,6 +311,84 @@ final class GamerProfile {
         append(d, engine, "QcConfig", "GatherFPS", "1", "GatherAICnt", "1", "IsQcTester", "0");
         append(d, engine, "InputConfig");
         return d;
+    }
+
+    /** Apply a retail-compatible preset to every quality field represented by GamerProfile.xml. */
+    static void applyPreset(Settings s, String preset) {
+        String level = normalizePreset(preset);
+        if ("custom".equals(level)) { s.quality = "custom"; return; }
+        s.quality = level;
+        s.environment = level;
+        s.antiPortal = level;
+        s.depthPass = level;
+        s.geometry = level;
+        s.ambient = level;
+        s.terrain = level;
+        s.texture = level;
+        s.shadows = level;
+        s.postFx = level;
+        s.water = level;
+        s.vegetation = level;
+        boolean advanced = "high".equals(level) || "ultra".equals(level);
+        s.hdr = advanced;
+        s.bloom = advanced;
+    }
+
+    private static String normalizePreset(String value) {
+        if (value == null) return "custom";
+        String v = value.toLowerCase(java.util.Locale.ROOT);
+        if ("ultrahigh".equals(v) || "veryhigh".equals(v) || "ultra".equals(v)) return "ultra";
+        if ("low".equals(v) || "medium".equals(v) || "high".equals(v)) return v;
+        return "custom";
+    }
+
+    private static String normalizeLevel(String value) {
+        if (value == null || value.isEmpty()) return "medium";
+        String v = value.toLowerCase(java.util.Locale.ROOT);
+        return "ultrahigh".equals(v) || "veryhigh".equals(v) ? "ultra" : v;
+    }
+
+    /** Convert launcher-facing "ultra" to the exact Dunia engine token. */
+    private static String engineLevel(String value) {
+        String v = normalizeLevel(value);
+        return "ultra".equals(v) ? "ultrahigh" : v;
+    }
+
+    private static String inferPreset(Element q) {
+        String[] keys = {"EnvironmentQuality", "AntiPortalQuality", "DepthPassQuality",
+                "GeometryQuality", "AmbientQuality", "TerrainQuality", "TextureQuality",
+                "TextureResolutionQuality", "ShadowQuality", "PostFxQuality", "WaterQuality",
+                "VegetationQuality"};
+        String candidate = null;
+        for (String key : keys) {
+            String raw = q.getAttribute(key);
+            if (raw == null || raw.isEmpty()) continue;
+            String normalized = normalizePreset(raw);
+            if ("custom".equals(normalized)) return "custom";
+            if (candidate == null) candidate = normalized;
+            else if (!candidate.equals(normalized)) return "custom";
+        }
+        return candidate == null ? "custom" : candidate;
+    }
+
+    private static boolean isSupportedResolution(String resolution) {
+        if (resolution == null) return false;
+        for (String supported : RESOLUTIONS) if (supported.equals(resolution)) return true;
+        return false;
+    }
+
+    private static String normalizeResolution(int width, int height) {
+        if (width > 0 && height > 0) {
+            if (width * 9L == height * 16L) {
+                String exact = width + "x" + height;
+                return isSupportedResolution(exact) ? exact : "1920x1080";
+            }
+            if (width * 9L == height * 20L) {
+                String exact = width + "x" + height;
+                return isSupportedResolution(exact) ? exact : "2400x1080";
+            }
+        }
+        return "2400x1080";
     }
 
     private static Element append(Document d, Element parent, String name, String... attributes) {
